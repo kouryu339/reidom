@@ -1,0 +1,994 @@
+{
+  "file_name": "Signal Bloom.reidom",
+  "project": {
+    "chords": [
+      {
+        "id": "chord-0",
+        "name": "Am7",
+        "start_beats": 0,
+        "duration_beats": 4
+      },
+      {
+        "id": "chord-1",
+        "name": "G",
+        "start_beats": 4,
+        "duration_beats": 4
+      },
+      {
+        "id": "chord-2",
+        "name": "Fmaj7",
+        "start_beats": 8,
+        "duration_beats": 4
+      },
+      {
+        "id": "chord-3",
+        "name": "Em7",
+        "start_beats": 12,
+        "duration_beats": 4
+      },
+      {
+        "id": "chord-4",
+        "name": "Dm7",
+        "start_beats": 16,
+        "duration_beats": 4
+      },
+      {
+        "id": "chord-5",
+        "name": "G",
+        "start_beats": 20,
+        "duration_beats": 4
+      },
+      {
+        "id": "chord-6",
+        "name": "Cmaj7",
+        "start_beats": 24,
+        "duration_beats": 4
+      },
+      {
+        "id": "chord-7",
+        "name": "Am7",
+        "start_beats": 28,
+        "duration_beats": 4
+      },
+      {
+        "id": "chord-8",
+        "name": "Dm7",
+        "start_beats": 32,
+        "duration_beats": 4
+      },
+      {
+        "id": "chord-9",
+        "name": "E7",
+        "start_beats": 36,
+        "duration_beats": 4
+      },
+      {
+        "id": "chord-10",
+        "name": "Am9",
+        "start_beats": 40,
+        "duration_beats": 4
+      },
+      {
+        "id": "chord-11",
+        "name": "Am9",
+        "start_beats": 44,
+        "duration_beats": 4
+      }
+    ],
+    "clips": [
+      {
+        "clip_id": "lead-2",
+        "name": "First light",
+        "track_id": "lead",
+        "start_beats": 8,
+        "duration_beats": 16,
+        "loop_enabled": false,
+        "notes": [
+          {"note_id":"n1","clip_id":"lead-2","track_id":"lead","start_beats":8,"pitch":69,"duration_beats":0.45,"velocity":92,"channel":1},
+          {"note_id":"n2","clip_id":"lead-2","track_id":"lead","start_beats":8.5,"pitch":72,"duration_beats":0.45,"velocity":90,"channel":1},
+          {"note_id":"n3","clip_id":"lead-2","track_id":"lead","start_beats":9,"pitch":76,"duration_beats":0.95,"velocity":88,"channel":1},
+          {"note_id":"n4","clip_id":"lead-2","track_id":"lead","start_beats":10,"pitch":74,"duration_beats":0.45,"velocity":84,"channel":1},
+          {"note_id":"n5","clip_id":"lead-2","track_id":"lead","start_beats":10.5,"pitch":72,"duration_beats":0.95,"velocity":82,"channel":1},
+          {"note_id":"n6","clip_id":"lead-2","track_id":"lead","start_beats":11.5,"pitch":69,"duration_beats":0.45,"velocity":78,"channel":1},
+          {"note_id":"n7","clip_id":"lead-2","track_id":"lead","start_beats":12,"pitch":67,"duration_beats":0.95,"velocity":92,"channel":1},
+          {"note_id":"n8","clip_id":"lead-2","track_id":"lead","start_beats":13,"pitch":71,"duration_beats":0.45,"velocity":88,"channel":1},
+          {"note_id":"n9","clip_id":"lead-2","track_id":"lead","start_beats":13.5,"pitch":72,"duration_beats":0.45,"velocity":86,"channel":1},
+          {"note_id":"n10","clip_id":"lead-2","track_id":"lead","start_beats":14,"pitch":71,"duration_beats":0.95,"velocity":84,"channel":1},
+          {"note_id":"n11","clip_id":"lead-2","track_id":"lead","start_beats":15,"pitch":67,"duration_beats":0.95,"velocity":80,"channel":1},
+          {"note_id":"n12","clip_id":"lead-2","track_id":"lead","start_beats":16,"pitch":65,"duration_beats":0.45,"velocity":92,"channel":1},
+          {"note_id":"n13","clip_id":"lead-2","track_id":"lead","start_beats":16.5,"pitch":69,"duration_beats":0.45,"velocity":90,"channel":1},
+          {"note_id":"n14","clip_id":"lead-2","track_id":"lead","start_beats":17,"pitch":72,"duration_beats":0.95,"velocity":88,"channel":1},
+          {"note_id":"n15","clip_id":"lead-2","track_id":"lead","start_beats":18,"pitch":74,"duration_beats":0.45,"velocity":84,"channel":1},
+          {"note_id":"n16","clip_id":"lead-2","track_id":"lead","start_beats":18.5,"pitch":76,"duration_beats":0.45,"velocity":82,"channel":1},
+          {"note_id":"n17","clip_id":"lead-2","track_id":"lead","start_beats":19,"pitch":77,"duration_beats":0.95,"velocity":80,"channel":1},
+          {"note_id":"n18","clip_id":"lead-2","track_id":"lead","start_beats":20,"pitch":74,"duration_beats":1.45,"velocity":92,"channel":1},
+          {"note_id":"n19","clip_id":"lead-2","track_id":"lead","start_beats":21.5,"pitch":71,"duration_beats":0.45,"velocity":86,"channel":1},
+          {"note_id":"n20","clip_id":"lead-2","track_id":"lead","start_beats":22,"pitch":69,"duration_beats":0.45,"velocity":84,"channel":1},
+          {"note_id":"n21","clip_id":"lead-2","track_id":"lead","start_beats":22.5,"pitch":67,"duration_beats":1.45,"velocity":82,"channel":1}
+        ]
+      },
+      {
+        "clip_id": "lead-6",
+        "name": "High tide",
+        "track_id": "lead",
+        "start_beats": 24,
+        "duration_beats": 16,
+        "loop_enabled": false,
+        "notes": [
+          {"note_id":"n22","clip_id":"lead-6","track_id":"lead","start_beats":24,"pitch":76,"duration_beats":0.45,"velocity":92,"channel":1},
+          {"note_id":"n23","clip_id":"lead-6","track_id":"lead","start_beats":24.5,"pitch":79,"duration_beats":0.45,"velocity":90,"channel":1},
+          {"note_id":"n24","clip_id":"lead-6","track_id":"lead","start_beats":25,"pitch":83,"duration_beats":0.95,"velocity":88,"channel":1},
+          {"note_id":"n25","clip_id":"lead-6","track_id":"lead","start_beats":26,"pitch":81,"duration_beats":0.45,"velocity":84,"channel":1},
+          {"note_id":"n26","clip_id":"lead-6","track_id":"lead","start_beats":26.5,"pitch":79,"duration_beats":0.95,"velocity":82,"channel":1},
+          {"note_id":"n27","clip_id":"lead-6","track_id":"lead","start_beats":27.5,"pitch":76,"duration_beats":0.45,"velocity":78,"channel":1},
+          {"note_id":"n28","clip_id":"lead-6","track_id":"lead","start_beats":28,"pitch":72,"duration_beats":0.95,"velocity":92,"channel":1},
+          {"note_id":"n29","clip_id":"lead-6","track_id":"lead","start_beats":29,"pitch":76,"duration_beats":0.45,"velocity":88,"channel":1},
+          {"note_id":"n30","clip_id":"lead-6","track_id":"lead","start_beats":29.5,"pitch":79,"duration_beats":0.45,"velocity":86,"channel":1},
+          {"note_id":"n31","clip_id":"lead-6","track_id":"lead","start_beats":30,"pitch":81,"duration_beats":0.95,"velocity":84,"channel":1},
+          {"note_id":"n32","clip_id":"lead-6","track_id":"lead","start_beats":31,"pitch":79,"duration_beats":0.45,"velocity":80,"channel":1},
+          {"note_id":"n33","clip_id":"lead-6","track_id":"lead","start_beats":31.5,"pitch":76,"duration_beats":0.45,"velocity":78,"channel":1},
+          {"note_id":"n34","clip_id":"lead-6","track_id":"lead","start_beats":32,"pitch":77,"duration_beats":0.95,"velocity":92,"channel":1},
+          {"note_id":"n35","clip_id":"lead-6","track_id":"lead","start_beats":33,"pitch":76,"duration_beats":0.45,"velocity":88,"channel":1},
+          {"note_id":"n36","clip_id":"lead-6","track_id":"lead","start_beats":33.5,"pitch":74,"duration_beats":0.45,"velocity":86,"channel":1},
+          {"note_id":"n37","clip_id":"lead-6","track_id":"lead","start_beats":34,"pitch":72,"duration_beats":0.95,"velocity":84,"channel":1},
+          {"note_id":"n38","clip_id":"lead-6","track_id":"lead","start_beats":35,"pitch":69,"duration_beats":0.45,"velocity":80,"channel":1},
+          {"note_id":"n39","clip_id":"lead-6","track_id":"lead","start_beats":35.5,"pitch":72,"duration_beats":0.45,"velocity":78,"channel":1},
+          {"note_id":"n40","clip_id":"lead-6","track_id":"lead","start_beats":36,"pitch":71,"duration_beats":0.45,"velocity":92,"channel":1},
+          {"note_id":"n41","clip_id":"lead-6","track_id":"lead","start_beats":36.5,"pitch":74,"duration_beats":0.45,"velocity":90,"channel":1},
+          {"note_id":"n42","clip_id":"lead-6","track_id":"lead","start_beats":37,"pitch":76,"duration_beats":0.95,"velocity":88,"channel":1},
+          {"note_id":"n43","clip_id":"lead-6","track_id":"lead","start_beats":38,"pitch":74,"duration_beats":0.45,"velocity":84,"channel":1},
+          {"note_id":"n44","clip_id":"lead-6","track_id":"lead","start_beats":38.5,"pitch":71,"duration_beats":0.45,"velocity":82,"channel":1},
+          {"note_id":"n45","clip_id":"lead-6","track_id":"lead","start_beats":39,"pitch":68,"duration_beats":0.95,"velocity":80,"channel":1}
+        ]
+      },
+      {
+        "clip_id": "lead-10",
+        "name": "Resolve",
+        "track_id": "lead",
+        "start_beats": 40,
+        "duration_beats": 4,
+        "loop_enabled": false,
+        "notes": [
+          {"note_id":"n46","clip_id":"lead-10","track_id":"lead","start_beats":40,"pitch":69,"duration_beats":3.95,"velocity":92,"channel":1}
+        ]
+      },
+      {
+        "clip_id": "chords-0",
+        "name": "Pickup",
+        "track_id": "chords",
+        "start_beats": 0,
+        "duration_beats": 8,
+        "loop_enabled": false,
+        "notes": [
+          {"note_id":"n47","clip_id":"chords-0","track_id":"chords","start_beats":0,"pitch":45,"duration_beats":0.48,"velocity":68,"channel":1},
+          {"note_id":"n48","clip_id":"chords-0","track_id":"chords","start_beats":0,"pitch":57,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n49","clip_id":"chords-0","track_id":"chords","start_beats":0.5,"pitch":60,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n50","clip_id":"chords-0","track_id":"chords","start_beats":1,"pitch":64,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n51","clip_id":"chords-0","track_id":"chords","start_beats":1.5,"pitch":67,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n52","clip_id":"chords-0","track_id":"chords","start_beats":2,"pitch":60,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n53","clip_id":"chords-0","track_id":"chords","start_beats":2.5,"pitch":64,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n54","clip_id":"chords-0","track_id":"chords","start_beats":3,"pitch":67,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n55","clip_id":"chords-0","track_id":"chords","start_beats":3.5,"pitch":64,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n56","clip_id":"chords-0","track_id":"chords","start_beats":4,"pitch":43,"duration_beats":0.48,"velocity":68,"channel":1},
+          {"note_id":"n57","clip_id":"chords-0","track_id":"chords","start_beats":4,"pitch":55,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n58","clip_id":"chords-0","track_id":"chords","start_beats":4.5,"pitch":59,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n59","clip_id":"chords-0","track_id":"chords","start_beats":5,"pitch":62,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n60","clip_id":"chords-0","track_id":"chords","start_beats":5.5,"pitch":67,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n61","clip_id":"chords-0","track_id":"chords","start_beats":6,"pitch":59,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n62","clip_id":"chords-0","track_id":"chords","start_beats":6.5,"pitch":62,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n63","clip_id":"chords-0","track_id":"chords","start_beats":7,"pitch":67,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n64","clip_id":"chords-0","track_id":"chords","start_beats":7.5,"pitch":62,"duration_beats":0.48,"velocity":56,"channel":1}
+        ]
+      },
+      {
+        "clip_id": "chords-2",
+        "name": "Broken chords",
+        "track_id": "chords",
+        "start_beats": 8,
+        "duration_beats": 16,
+        "loop_enabled": false,
+        "notes": [
+          {"note_id":"n65","clip_id":"chords-2","track_id":"chords","start_beats":8,"pitch":41,"duration_beats":0.48,"velocity":68,"channel":1},
+          {"note_id":"n66","clip_id":"chords-2","track_id":"chords","start_beats":8,"pitch":53,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n67","clip_id":"chords-2","track_id":"chords","start_beats":8.5,"pitch":57,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n68","clip_id":"chords-2","track_id":"chords","start_beats":9,"pitch":60,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n69","clip_id":"chords-2","track_id":"chords","start_beats":9.5,"pitch":64,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n70","clip_id":"chords-2","track_id":"chords","start_beats":10,"pitch":57,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n71","clip_id":"chords-2","track_id":"chords","start_beats":10.5,"pitch":60,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n72","clip_id":"chords-2","track_id":"chords","start_beats":11,"pitch":64,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n73","clip_id":"chords-2","track_id":"chords","start_beats":11.5,"pitch":60,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n74","clip_id":"chords-2","track_id":"chords","start_beats":12,"pitch":40,"duration_beats":0.48,"velocity":68,"channel":1},
+          {"note_id":"n75","clip_id":"chords-2","track_id":"chords","start_beats":12,"pitch":52,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n76","clip_id":"chords-2","track_id":"chords","start_beats":12.5,"pitch":55,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n77","clip_id":"chords-2","track_id":"chords","start_beats":13,"pitch":59,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n78","clip_id":"chords-2","track_id":"chords","start_beats":13.5,"pitch":62,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n79","clip_id":"chords-2","track_id":"chords","start_beats":14,"pitch":55,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n80","clip_id":"chords-2","track_id":"chords","start_beats":14.5,"pitch":59,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n81","clip_id":"chords-2","track_id":"chords","start_beats":15,"pitch":62,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n82","clip_id":"chords-2","track_id":"chords","start_beats":15.5,"pitch":59,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n83","clip_id":"chords-2","track_id":"chords","start_beats":16,"pitch":50,"duration_beats":0.48,"velocity":68,"channel":1},
+          {"note_id":"n84","clip_id":"chords-2","track_id":"chords","start_beats":16,"pitch":53,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n85","clip_id":"chords-2","track_id":"chords","start_beats":16.5,"pitch":57,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n86","clip_id":"chords-2","track_id":"chords","start_beats":17,"pitch":60,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n87","clip_id":"chords-2","track_id":"chords","start_beats":17.5,"pitch":62,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n88","clip_id":"chords-2","track_id":"chords","start_beats":18,"pitch":57,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n89","clip_id":"chords-2","track_id":"chords","start_beats":18.5,"pitch":60,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n90","clip_id":"chords-2","track_id":"chords","start_beats":19,"pitch":62,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n91","clip_id":"chords-2","track_id":"chords","start_beats":19.5,"pitch":60,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n92","clip_id":"chords-2","track_id":"chords","start_beats":20,"pitch":43,"duration_beats":0.48,"velocity":68,"channel":1},
+          {"note_id":"n93","clip_id":"chords-2","track_id":"chords","start_beats":20,"pitch":55,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n94","clip_id":"chords-2","track_id":"chords","start_beats":20.5,"pitch":59,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n95","clip_id":"chords-2","track_id":"chords","start_beats":21,"pitch":62,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n96","clip_id":"chords-2","track_id":"chords","start_beats":21.5,"pitch":67,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n97","clip_id":"chords-2","track_id":"chords","start_beats":22,"pitch":59,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n98","clip_id":"chords-2","track_id":"chords","start_beats":22.5,"pitch":62,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n99","clip_id":"chords-2","track_id":"chords","start_beats":23,"pitch":67,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n100","clip_id":"chords-2","track_id":"chords","start_beats":23.5,"pitch":62,"duration_beats":0.48,"velocity":56,"channel":1}
+        ]
+      },
+      {
+        "clip_id": "chords-6",
+        "name": "Open voicings",
+        "track_id": "chords",
+        "start_beats": 24,
+        "duration_beats": 16,
+        "loop_enabled": false,
+        "notes": [
+          {"note_id":"n101","clip_id":"chords-6","track_id":"chords","start_beats":24,"pitch":48,"duration_beats":0.48,"velocity":68,"channel":1},
+          {"note_id":"n102","clip_id":"chords-6","track_id":"chords","start_beats":24,"pitch":55,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n103","clip_id":"chords-6","track_id":"chords","start_beats":24.5,"pitch":59,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n104","clip_id":"chords-6","track_id":"chords","start_beats":25,"pitch":60,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n105","clip_id":"chords-6","track_id":"chords","start_beats":25.5,"pitch":76,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n106","clip_id":"chords-6","track_id":"chords","start_beats":26,"pitch":59,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n107","clip_id":"chords-6","track_id":"chords","start_beats":26.5,"pitch":60,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n108","clip_id":"chords-6","track_id":"chords","start_beats":27,"pitch":76,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n109","clip_id":"chords-6","track_id":"chords","start_beats":27.5,"pitch":60,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n110","clip_id":"chords-6","track_id":"chords","start_beats":28,"pitch":45,"duration_beats":0.48,"velocity":68,"channel":1},
+          {"note_id":"n111","clip_id":"chords-6","track_id":"chords","start_beats":28,"pitch":57,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n112","clip_id":"chords-6","track_id":"chords","start_beats":28.5,"pitch":60,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n113","clip_id":"chords-6","track_id":"chords","start_beats":29,"pitch":64,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n114","clip_id":"chords-6","track_id":"chords","start_beats":29.5,"pitch":79,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n115","clip_id":"chords-6","track_id":"chords","start_beats":30,"pitch":60,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n116","clip_id":"chords-6","track_id":"chords","start_beats":30.5,"pitch":64,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n117","clip_id":"chords-6","track_id":"chords","start_beats":31,"pitch":79,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n118","clip_id":"chords-6","track_id":"chords","start_beats":31.5,"pitch":64,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n119","clip_id":"chords-6","track_id":"chords","start_beats":32,"pitch":50,"duration_beats":0.48,"velocity":68,"channel":1},
+          {"note_id":"n120","clip_id":"chords-6","track_id":"chords","start_beats":32,"pitch":53,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n121","clip_id":"chords-6","track_id":"chords","start_beats":32.5,"pitch":57,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n122","clip_id":"chords-6","track_id":"chords","start_beats":33,"pitch":60,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n123","clip_id":"chords-6","track_id":"chords","start_beats":33.5,"pitch":74,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n124","clip_id":"chords-6","track_id":"chords","start_beats":34,"pitch":57,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n125","clip_id":"chords-6","track_id":"chords","start_beats":34.5,"pitch":60,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n126","clip_id":"chords-6","track_id":"chords","start_beats":35,"pitch":74,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n127","clip_id":"chords-6","track_id":"chords","start_beats":35.5,"pitch":60,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n128","clip_id":"chords-6","track_id":"chords","start_beats":36,"pitch":40,"duration_beats":0.48,"velocity":68,"channel":1},
+          {"note_id":"n129","clip_id":"chords-6","track_id":"chords","start_beats":36,"pitch":52,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n130","clip_id":"chords-6","track_id":"chords","start_beats":36.5,"pitch":56,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n131","clip_id":"chords-6","track_id":"chords","start_beats":37,"pitch":59,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n132","clip_id":"chords-6","track_id":"chords","start_beats":37.5,"pitch":74,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n133","clip_id":"chords-6","track_id":"chords","start_beats":38,"pitch":56,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n134","clip_id":"chords-6","track_id":"chords","start_beats":38.5,"pitch":59,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n135","clip_id":"chords-6","track_id":"chords","start_beats":39,"pitch":74,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n136","clip_id":"chords-6","track_id":"chords","start_beats":39.5,"pitch":59,"duration_beats":0.48,"velocity":56,"channel":1}
+        ]
+      },
+      {
+        "clip_id": "chords-10",
+        "name": "Afterglow",
+        "track_id": "chords",
+        "start_beats": 40,
+        "duration_beats": 8,
+        "loop_enabled": false,
+        "notes": [
+          {"note_id":"n137","clip_id":"chords-10","track_id":"chords","start_beats":40,"pitch":45,"duration_beats":0.48,"velocity":68,"channel":1},
+          {"note_id":"n138","clip_id":"chords-10","track_id":"chords","start_beats":40,"pitch":55,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n139","clip_id":"chords-10","track_id":"chords","start_beats":40.5,"pitch":59,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n140","clip_id":"chords-10","track_id":"chords","start_beats":41,"pitch":60,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n141","clip_id":"chords-10","track_id":"chords","start_beats":41.5,"pitch":76,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n142","clip_id":"chords-10","track_id":"chords","start_beats":42,"pitch":59,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n143","clip_id":"chords-10","track_id":"chords","start_beats":42.5,"pitch":60,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n144","clip_id":"chords-10","track_id":"chords","start_beats":43,"pitch":76,"duration_beats":0.48,"velocity":73,"channel":1},
+          {"note_id":"n145","clip_id":"chords-10","track_id":"chords","start_beats":43.5,"pitch":60,"duration_beats":0.48,"velocity":56,"channel":1},
+          {"note_id":"n146","clip_id":"chords-10","track_id":"chords","start_beats":44,"pitch":45,"duration_beats":3.8,"velocity":53,"channel":1},
+          {"note_id":"n147","clip_id":"chords-10","track_id":"chords","start_beats":44,"pitch":55,"duration_beats":3.8,"velocity":53,"channel":1},
+          {"note_id":"n148","clip_id":"chords-10","track_id":"chords","start_beats":44,"pitch":59,"duration_beats":3.8,"velocity":53,"channel":1},
+          {"note_id":"n149","clip_id":"chords-10","track_id":"chords","start_beats":44,"pitch":60,"duration_beats":3.8,"velocity":53,"channel":1},
+          {"note_id":"n150","clip_id":"chords-10","track_id":"chords","start_beats":44,"pitch":64,"duration_beats":3.8,"velocity":53,"channel":1}
+        ]
+      },
+      {
+        "clip_id": "guitar-4",
+        "name": "Answer",
+        "track_id": "guitar",
+        "start_beats": 16,
+        "duration_beats": 8,
+        "loop_enabled": false,
+        "notes": [
+          {"note_id":"n151","clip_id":"guitar-4","track_id":"guitar","start_beats":16.5,"pitch":65,"duration_beats":0.44,"velocity":66,"channel":1},
+          {"note_id":"n152","clip_id":"guitar-4","track_id":"guitar","start_beats":17.25,"pitch":69,"duration_beats":0.44,"velocity":66,"channel":1},
+          {"note_id":"n153","clip_id":"guitar-4","track_id":"guitar","start_beats":18,"pitch":72,"duration_beats":0.44,"velocity":66,"channel":1},
+          {"note_id":"n154","clip_id":"guitar-4","track_id":"guitar","start_beats":18.75,"pitch":69,"duration_beats":0.44,"velocity":66,"channel":1},
+          {"note_id":"n155","clip_id":"guitar-4","track_id":"guitar","start_beats":20.5,"pitch":67,"duration_beats":0.44,"velocity":66,"channel":1},
+          {"note_id":"n156","clip_id":"guitar-4","track_id":"guitar","start_beats":21.25,"pitch":71,"duration_beats":0.44,"velocity":66,"channel":1},
+          {"note_id":"n157","clip_id":"guitar-4","track_id":"guitar","start_beats":22,"pitch":74,"duration_beats":0.44,"velocity":66,"channel":1},
+          {"note_id":"n158","clip_id":"guitar-4","track_id":"guitar","start_beats":22.75,"pitch":71,"duration_beats":0.44,"velocity":66,"channel":1}
+        ]
+      },
+      {
+        "clip_id": "guitar-6",
+        "name": "Offbeats",
+        "track_id": "guitar",
+        "start_beats": 24,
+        "duration_beats": 16,
+        "loop_enabled": false,
+        "notes": [
+          {"note_id":"n159","clip_id":"guitar-6","track_id":"guitar","start_beats":24.5,"pitch":59,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n160","clip_id":"guitar-6","track_id":"guitar","start_beats":24.5,"pitch":60,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n161","clip_id":"guitar-6","track_id":"guitar","start_beats":25.5,"pitch":59,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n162","clip_id":"guitar-6","track_id":"guitar","start_beats":25.5,"pitch":60,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n163","clip_id":"guitar-6","track_id":"guitar","start_beats":26.5,"pitch":59,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n164","clip_id":"guitar-6","track_id":"guitar","start_beats":26.5,"pitch":60,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n165","clip_id":"guitar-6","track_id":"guitar","start_beats":27.5,"pitch":59,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n166","clip_id":"guitar-6","track_id":"guitar","start_beats":27.5,"pitch":60,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n167","clip_id":"guitar-6","track_id":"guitar","start_beats":28.5,"pitch":60,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n168","clip_id":"guitar-6","track_id":"guitar","start_beats":28.5,"pitch":64,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n169","clip_id":"guitar-6","track_id":"guitar","start_beats":29.5,"pitch":60,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n170","clip_id":"guitar-6","track_id":"guitar","start_beats":29.5,"pitch":64,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n171","clip_id":"guitar-6","track_id":"guitar","start_beats":30.5,"pitch":60,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n172","clip_id":"guitar-6","track_id":"guitar","start_beats":30.5,"pitch":64,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n173","clip_id":"guitar-6","track_id":"guitar","start_beats":31.5,"pitch":60,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n174","clip_id":"guitar-6","track_id":"guitar","start_beats":31.5,"pitch":64,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n175","clip_id":"guitar-6","track_id":"guitar","start_beats":32.5,"pitch":57,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n176","clip_id":"guitar-6","track_id":"guitar","start_beats":32.5,"pitch":60,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n177","clip_id":"guitar-6","track_id":"guitar","start_beats":33.5,"pitch":57,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n178","clip_id":"guitar-6","track_id":"guitar","start_beats":33.5,"pitch":60,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n179","clip_id":"guitar-6","track_id":"guitar","start_beats":34.5,"pitch":57,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n180","clip_id":"guitar-6","track_id":"guitar","start_beats":34.5,"pitch":60,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n181","clip_id":"guitar-6","track_id":"guitar","start_beats":35.5,"pitch":57,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n182","clip_id":"guitar-6","track_id":"guitar","start_beats":35.5,"pitch":60,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n183","clip_id":"guitar-6","track_id":"guitar","start_beats":36.5,"pitch":56,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n184","clip_id":"guitar-6","track_id":"guitar","start_beats":36.5,"pitch":59,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n185","clip_id":"guitar-6","track_id":"guitar","start_beats":37.5,"pitch":56,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n186","clip_id":"guitar-6","track_id":"guitar","start_beats":37.5,"pitch":59,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n187","clip_id":"guitar-6","track_id":"guitar","start_beats":38.5,"pitch":56,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n188","clip_id":"guitar-6","track_id":"guitar","start_beats":38.5,"pitch":59,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n189","clip_id":"guitar-6","track_id":"guitar","start_beats":39.5,"pitch":56,"duration_beats":0.27,"velocity":69,"channel":1},
+          {"note_id":"n190","clip_id":"guitar-6","track_id":"guitar","start_beats":39.5,"pitch":59,"duration_beats":0.27,"velocity":69,"channel":1}
+        ]
+      },
+      {
+        "clip_id": "bass-2",
+        "name": "Pocket",
+        "track_id": "bass",
+        "start_beats": 8,
+        "duration_beats": 16,
+        "loop_enabled": false,
+        "notes": [
+          {"note_id":"n191","clip_id":"bass-2","track_id":"bass","start_beats":8,"pitch":29,"duration_beats":1.38,"velocity":89,"channel":1},
+          {"note_id":"n192","clip_id":"bass-2","track_id":"bass","start_beats":9.5,"pitch":36,"duration_beats":0.44,"velocity":69,"channel":1},
+          {"note_id":"n193","clip_id":"bass-2","track_id":"bass","start_beats":10,"pitch":29,"duration_beats":0.95,"velocity":83,"channel":1},
+          {"note_id":"n194","clip_id":"bass-2","track_id":"bass","start_beats":11.5,"pitch":36,"duration_beats":0.42,"velocity":70,"channel":1},
+          {"note_id":"n195","clip_id":"bass-2","track_id":"bass","start_beats":12,"pitch":28,"duration_beats":1.38,"velocity":89,"channel":1},
+          {"note_id":"n196","clip_id":"bass-2","track_id":"bass","start_beats":13.5,"pitch":35,"duration_beats":0.44,"velocity":69,"channel":1},
+          {"note_id":"n197","clip_id":"bass-2","track_id":"bass","start_beats":14,"pitch":28,"duration_beats":0.95,"velocity":83,"channel":1},
+          {"note_id":"n198","clip_id":"bass-2","track_id":"bass","start_beats":15.5,"pitch":35,"duration_beats":0.42,"velocity":70,"channel":1},
+          {"note_id":"n199","clip_id":"bass-2","track_id":"bass","start_beats":16,"pitch":38,"duration_beats":1.38,"velocity":89,"channel":1},
+          {"note_id":"n200","clip_id":"bass-2","track_id":"bass","start_beats":17.5,"pitch":45,"duration_beats":0.44,"velocity":69,"channel":1},
+          {"note_id":"n201","clip_id":"bass-2","track_id":"bass","start_beats":18,"pitch":38,"duration_beats":0.95,"velocity":83,"channel":1},
+          {"note_id":"n202","clip_id":"bass-2","track_id":"bass","start_beats":19.5,"pitch":45,"duration_beats":0.42,"velocity":70,"channel":1},
+          {"note_id":"n203","clip_id":"bass-2","track_id":"bass","start_beats":20,"pitch":31,"duration_beats":1.38,"velocity":89,"channel":1},
+          {"note_id":"n204","clip_id":"bass-2","track_id":"bass","start_beats":21.5,"pitch":38,"duration_beats":0.44,"velocity":69,"channel":1},
+          {"note_id":"n205","clip_id":"bass-2","track_id":"bass","start_beats":22,"pitch":31,"duration_beats":0.95,"velocity":83,"channel":1},
+          {"note_id":"n206","clip_id":"bass-2","track_id":"bass","start_beats":23.5,"pitch":38,"duration_beats":0.42,"velocity":70,"channel":1}
+        ]
+      },
+      {
+        "clip_id": "bass-6",
+        "name": "Octaves",
+        "track_id": "bass",
+        "start_beats": 24,
+        "duration_beats": 16,
+        "loop_enabled": false,
+        "notes": [
+          {"note_id":"n207","clip_id":"bass-6","track_id":"bass","start_beats":24,"pitch":36,"duration_beats":1.38,"velocity":89,"channel":1},
+          {"note_id":"n208","clip_id":"bass-6","track_id":"bass","start_beats":25.5,"pitch":43,"duration_beats":0.44,"velocity":69,"channel":1},
+          {"note_id":"n209","clip_id":"bass-6","track_id":"bass","start_beats":26,"pitch":48,"duration_beats":0.95,"velocity":83,"channel":1},
+          {"note_id":"n210","clip_id":"bass-6","track_id":"bass","start_beats":27.5,"pitch":43,"duration_beats":0.42,"velocity":70,"channel":1},
+          {"note_id":"n211","clip_id":"bass-6","track_id":"bass","start_beats":28,"pitch":33,"duration_beats":1.38,"velocity":89,"channel":1},
+          {"note_id":"n212","clip_id":"bass-6","track_id":"bass","start_beats":29.5,"pitch":40,"duration_beats":0.44,"velocity":69,"channel":1},
+          {"note_id":"n213","clip_id":"bass-6","track_id":"bass","start_beats":30,"pitch":45,"duration_beats":0.95,"velocity":83,"channel":1},
+          {"note_id":"n214","clip_id":"bass-6","track_id":"bass","start_beats":31.5,"pitch":40,"duration_beats":0.42,"velocity":70,"channel":1},
+          {"note_id":"n215","clip_id":"bass-6","track_id":"bass","start_beats":32,"pitch":38,"duration_beats":1.38,"velocity":89,"channel":1},
+          {"note_id":"n216","clip_id":"bass-6","track_id":"bass","start_beats":33.5,"pitch":45,"duration_beats":0.44,"velocity":69,"channel":1},
+          {"note_id":"n217","clip_id":"bass-6","track_id":"bass","start_beats":34,"pitch":50,"duration_beats":0.95,"velocity":83,"channel":1},
+          {"note_id":"n218","clip_id":"bass-6","track_id":"bass","start_beats":35.5,"pitch":45,"duration_beats":0.42,"velocity":70,"channel":1},
+          {"note_id":"n219","clip_id":"bass-6","track_id":"bass","start_beats":36,"pitch":28,"duration_beats":1.38,"velocity":89,"channel":1},
+          {"note_id":"n220","clip_id":"bass-6","track_id":"bass","start_beats":37.5,"pitch":35,"duration_beats":0.44,"velocity":69,"channel":1},
+          {"note_id":"n221","clip_id":"bass-6","track_id":"bass","start_beats":38,"pitch":40,"duration_beats":0.95,"velocity":83,"channel":1},
+          {"note_id":"n222","clip_id":"bass-6","track_id":"bass","start_beats":39.5,"pitch":35,"duration_beats":0.42,"velocity":70,"channel":1}
+        ]
+      },
+      {
+        "clip_id": "bass-10",
+        "name": "Landing",
+        "track_id": "bass",
+        "start_beats": 40,
+        "duration_beats": 4,
+        "loop_enabled": false,
+        "notes": [
+          {"note_id":"n223","clip_id":"bass-10","track_id":"bass","start_beats":40,"pitch":33,"duration_beats":3.8,"velocity":89,"channel":1}
+        ]
+      },
+      {
+        "clip_id": "drums-1",
+        "name": "Count in",
+        "track_id": "drums",
+        "start_beats": 4,
+        "duration_beats": 4,
+        "loop_enabled": false,
+        "notes": [
+          {"note_id":"n224","clip_id":"drums-1","track_id":"drums","start_beats":4,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n225","clip_id":"drums-1","track_id":"drums","start_beats":4.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n226","clip_id":"drums-1","track_id":"drums","start_beats":5,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n227","clip_id":"drums-1","track_id":"drums","start_beats":5.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n228","clip_id":"drums-1","track_id":"drums","start_beats":6,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n229","clip_id":"drums-1","track_id":"drums","start_beats":6.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n230","clip_id":"drums-1","track_id":"drums","start_beats":7,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n231","clip_id":"drums-1","track_id":"drums","start_beats":7.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10}
+        ]
+      },
+      {
+        "clip_id": "drums-2",
+        "name": "Half time",
+        "track_id": "drums",
+        "start_beats": 8,
+        "duration_beats": 16,
+        "loop_enabled": false,
+        "notes": [
+          {"note_id":"n232","clip_id":"drums-2","track_id":"drums","start_beats":8,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n233","clip_id":"drums-2","track_id":"drums","start_beats":8.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n234","clip_id":"drums-2","track_id":"drums","start_beats":9,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n235","clip_id":"drums-2","track_id":"drums","start_beats":9.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n236","clip_id":"drums-2","track_id":"drums","start_beats":10,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n237","clip_id":"drums-2","track_id":"drums","start_beats":10.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n238","clip_id":"drums-2","track_id":"drums","start_beats":11,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n239","clip_id":"drums-2","track_id":"drums","start_beats":11.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n240","clip_id":"drums-2","track_id":"drums","start_beats":8,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n241","clip_id":"drums-2","track_id":"drums","start_beats":9.5,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n242","clip_id":"drums-2","track_id":"drums","start_beats":10.5,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n243","clip_id":"drums-2","track_id":"drums","start_beats":10,"pitch":38,"duration_beats":0.2,"velocity":90,"channel":10},
+          {"note_id":"n244","clip_id":"drums-2","track_id":"drums","start_beats":12,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n245","clip_id":"drums-2","track_id":"drums","start_beats":12.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n246","clip_id":"drums-2","track_id":"drums","start_beats":13,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n247","clip_id":"drums-2","track_id":"drums","start_beats":13.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n248","clip_id":"drums-2","track_id":"drums","start_beats":14,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n249","clip_id":"drums-2","track_id":"drums","start_beats":14.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n250","clip_id":"drums-2","track_id":"drums","start_beats":15,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n251","clip_id":"drums-2","track_id":"drums","start_beats":15.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n252","clip_id":"drums-2","track_id":"drums","start_beats":12,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n253","clip_id":"drums-2","track_id":"drums","start_beats":13.5,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n254","clip_id":"drums-2","track_id":"drums","start_beats":14.5,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n255","clip_id":"drums-2","track_id":"drums","start_beats":14,"pitch":38,"duration_beats":0.2,"velocity":90,"channel":10},
+          {"note_id":"n256","clip_id":"drums-2","track_id":"drums","start_beats":16,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n257","clip_id":"drums-2","track_id":"drums","start_beats":16.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n258","clip_id":"drums-2","track_id":"drums","start_beats":17,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n259","clip_id":"drums-2","track_id":"drums","start_beats":17.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n260","clip_id":"drums-2","track_id":"drums","start_beats":18,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n261","clip_id":"drums-2","track_id":"drums","start_beats":18.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n262","clip_id":"drums-2","track_id":"drums","start_beats":19,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n263","clip_id":"drums-2","track_id":"drums","start_beats":19.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n264","clip_id":"drums-2","track_id":"drums","start_beats":16,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n265","clip_id":"drums-2","track_id":"drums","start_beats":17.5,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n266","clip_id":"drums-2","track_id":"drums","start_beats":18.5,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n267","clip_id":"drums-2","track_id":"drums","start_beats":18,"pitch":38,"duration_beats":0.2,"velocity":90,"channel":10},
+          {"note_id":"n268","clip_id":"drums-2","track_id":"drums","start_beats":20,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n269","clip_id":"drums-2","track_id":"drums","start_beats":20.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n270","clip_id":"drums-2","track_id":"drums","start_beats":21,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n271","clip_id":"drums-2","track_id":"drums","start_beats":21.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n272","clip_id":"drums-2","track_id":"drums","start_beats":22,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n273","clip_id":"drums-2","track_id":"drums","start_beats":22.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n274","clip_id":"drums-2","track_id":"drums","start_beats":23,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n275","clip_id":"drums-2","track_id":"drums","start_beats":23.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n276","clip_id":"drums-2","track_id":"drums","start_beats":20,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n277","clip_id":"drums-2","track_id":"drums","start_beats":21.5,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n278","clip_id":"drums-2","track_id":"drums","start_beats":22.5,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n279","clip_id":"drums-2","track_id":"drums","start_beats":22,"pitch":38,"duration_beats":0.2,"velocity":90,"channel":10}
+        ]
+      },
+      {
+        "clip_id": "drums-6",
+        "name": "Backbeat",
+        "track_id": "drums",
+        "start_beats": 24,
+        "duration_beats": 16,
+        "loop_enabled": false,
+        "notes": [
+          {"note_id":"n280","clip_id":"drums-6","track_id":"drums","start_beats":24,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n281","clip_id":"drums-6","track_id":"drums","start_beats":24.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n282","clip_id":"drums-6","track_id":"drums","start_beats":25,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n283","clip_id":"drums-6","track_id":"drums","start_beats":25.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n284","clip_id":"drums-6","track_id":"drums","start_beats":26,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n285","clip_id":"drums-6","track_id":"drums","start_beats":26.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n286","clip_id":"drums-6","track_id":"drums","start_beats":27,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n287","clip_id":"drums-6","track_id":"drums","start_beats":27.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n288","clip_id":"drums-6","track_id":"drums","start_beats":24,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n289","clip_id":"drums-6","track_id":"drums","start_beats":25.5,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n290","clip_id":"drums-6","track_id":"drums","start_beats":26.5,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n291","clip_id":"drums-6","track_id":"drums","start_beats":25,"pitch":38,"duration_beats":0.2,"velocity":90,"channel":10},
+          {"note_id":"n292","clip_id":"drums-6","track_id":"drums","start_beats":27,"pitch":38,"duration_beats":0.2,"velocity":90,"channel":10},
+          {"note_id":"n293","clip_id":"drums-6","track_id":"drums","start_beats":24,"pitch":49,"duration_beats":0.85,"velocity":72,"channel":10},
+          {"note_id":"n294","clip_id":"drums-6","track_id":"drums","start_beats":28,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n295","clip_id":"drums-6","track_id":"drums","start_beats":28.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n296","clip_id":"drums-6","track_id":"drums","start_beats":29,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n297","clip_id":"drums-6","track_id":"drums","start_beats":29.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n298","clip_id":"drums-6","track_id":"drums","start_beats":30,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n299","clip_id":"drums-6","track_id":"drums","start_beats":30.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n300","clip_id":"drums-6","track_id":"drums","start_beats":31,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n301","clip_id":"drums-6","track_id":"drums","start_beats":31.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n302","clip_id":"drums-6","track_id":"drums","start_beats":28,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n303","clip_id":"drums-6","track_id":"drums","start_beats":29.5,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n304","clip_id":"drums-6","track_id":"drums","start_beats":30.5,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n305","clip_id":"drums-6","track_id":"drums","start_beats":29,"pitch":38,"duration_beats":0.2,"velocity":90,"channel":10},
+          {"note_id":"n306","clip_id":"drums-6","track_id":"drums","start_beats":31,"pitch":38,"duration_beats":0.2,"velocity":90,"channel":10},
+          {"note_id":"n307","clip_id":"drums-6","track_id":"drums","start_beats":32,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n308","clip_id":"drums-6","track_id":"drums","start_beats":32.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n309","clip_id":"drums-6","track_id":"drums","start_beats":33,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n310","clip_id":"drums-6","track_id":"drums","start_beats":33.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n311","clip_id":"drums-6","track_id":"drums","start_beats":34,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n312","clip_id":"drums-6","track_id":"drums","start_beats":34.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n313","clip_id":"drums-6","track_id":"drums","start_beats":35,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n314","clip_id":"drums-6","track_id":"drums","start_beats":35.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n315","clip_id":"drums-6","track_id":"drums","start_beats":32,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n316","clip_id":"drums-6","track_id":"drums","start_beats":33.5,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n317","clip_id":"drums-6","track_id":"drums","start_beats":34.5,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n318","clip_id":"drums-6","track_id":"drums","start_beats":33,"pitch":38,"duration_beats":0.2,"velocity":90,"channel":10},
+          {"note_id":"n319","clip_id":"drums-6","track_id":"drums","start_beats":35,"pitch":38,"duration_beats":0.2,"velocity":90,"channel":10},
+          {"note_id":"n320","clip_id":"drums-6","track_id":"drums","start_beats":36,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n321","clip_id":"drums-6","track_id":"drums","start_beats":36.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n322","clip_id":"drums-6","track_id":"drums","start_beats":37,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n323","clip_id":"drums-6","track_id":"drums","start_beats":37.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n324","clip_id":"drums-6","track_id":"drums","start_beats":38,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n325","clip_id":"drums-6","track_id":"drums","start_beats":38.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n326","clip_id":"drums-6","track_id":"drums","start_beats":39,"pitch":42,"duration_beats":0.15,"velocity":67,"channel":10},
+          {"note_id":"n327","clip_id":"drums-6","track_id":"drums","start_beats":39.5,"pitch":42,"duration_beats":0.15,"velocity":46,"channel":10},
+          {"note_id":"n328","clip_id":"drums-6","track_id":"drums","start_beats":36,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n329","clip_id":"drums-6","track_id":"drums","start_beats":37.5,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n330","clip_id":"drums-6","track_id":"drums","start_beats":38.5,"pitch":36,"duration_beats":0.23,"velocity":95,"channel":10},
+          {"note_id":"n331","clip_id":"drums-6","track_id":"drums","start_beats":37,"pitch":38,"duration_beats":0.2,"velocity":90,"channel":10},
+          {"note_id":"n332","clip_id":"drums-6","track_id":"drums","start_beats":39,"pitch":38,"duration_beats":0.2,"velocity":90,"channel":10}
+        ]
+      },
+      {
+        "clip_id": "pad-0",
+        "name": "Mist",
+        "track_id": "pad",
+        "start_beats": 0,
+        "duration_beats": 16,
+        "loop_enabled": false,
+        "notes": [
+          {"note_id":"n333","clip_id":"pad-0","track_id":"pad","start_beats":0,"pitch":57,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n334","clip_id":"pad-0","track_id":"pad","start_beats":0,"pitch":60,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n335","clip_id":"pad-0","track_id":"pad","start_beats":0,"pitch":64,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n336","clip_id":"pad-0","track_id":"pad","start_beats":0,"pitch":67,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n337","clip_id":"pad-0","track_id":"pad","start_beats":4,"pitch":55,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n338","clip_id":"pad-0","track_id":"pad","start_beats":4,"pitch":59,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n339","clip_id":"pad-0","track_id":"pad","start_beats":4,"pitch":62,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n340","clip_id":"pad-0","track_id":"pad","start_beats":4,"pitch":67,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n341","clip_id":"pad-0","track_id":"pad","start_beats":8,"pitch":53,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n342","clip_id":"pad-0","track_id":"pad","start_beats":8,"pitch":57,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n343","clip_id":"pad-0","track_id":"pad","start_beats":8,"pitch":60,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n344","clip_id":"pad-0","track_id":"pad","start_beats":8,"pitch":64,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n345","clip_id":"pad-0","track_id":"pad","start_beats":12,"pitch":52,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n346","clip_id":"pad-0","track_id":"pad","start_beats":12,"pitch":55,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n347","clip_id":"pad-0","track_id":"pad","start_beats":12,"pitch":59,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n348","clip_id":"pad-0","track_id":"pad","start_beats":12,"pitch":62,"duration_beats":3.95,"velocity":52,"channel":1}
+        ]
+      },
+      {
+        "clip_id": "pad-6",
+        "name": "Wide strings",
+        "track_id": "pad",
+        "start_beats": 24,
+        "duration_beats": 24,
+        "loop_enabled": false,
+        "notes": [
+          {"note_id":"n349","clip_id":"pad-6","track_id":"pad","start_beats":24,"pitch":55,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n350","clip_id":"pad-6","track_id":"pad","start_beats":24,"pitch":59,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n351","clip_id":"pad-6","track_id":"pad","start_beats":24,"pitch":60,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n352","clip_id":"pad-6","track_id":"pad","start_beats":24,"pitch":64,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n353","clip_id":"pad-6","track_id":"pad","start_beats":28,"pitch":57,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n354","clip_id":"pad-6","track_id":"pad","start_beats":28,"pitch":60,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n355","clip_id":"pad-6","track_id":"pad","start_beats":28,"pitch":64,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n356","clip_id":"pad-6","track_id":"pad","start_beats":28,"pitch":67,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n357","clip_id":"pad-6","track_id":"pad","start_beats":32,"pitch":53,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n358","clip_id":"pad-6","track_id":"pad","start_beats":32,"pitch":57,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n359","clip_id":"pad-6","track_id":"pad","start_beats":32,"pitch":60,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n360","clip_id":"pad-6","track_id":"pad","start_beats":32,"pitch":62,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n361","clip_id":"pad-6","track_id":"pad","start_beats":36,"pitch":52,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n362","clip_id":"pad-6","track_id":"pad","start_beats":36,"pitch":56,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n363","clip_id":"pad-6","track_id":"pad","start_beats":36,"pitch":59,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n364","clip_id":"pad-6","track_id":"pad","start_beats":36,"pitch":62,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n365","clip_id":"pad-6","track_id":"pad","start_beats":40,"pitch":55,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n366","clip_id":"pad-6","track_id":"pad","start_beats":40,"pitch":59,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n367","clip_id":"pad-6","track_id":"pad","start_beats":40,"pitch":60,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n368","clip_id":"pad-6","track_id":"pad","start_beats":40,"pitch":64,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n369","clip_id":"pad-6","track_id":"pad","start_beats":44,"pitch":55,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n370","clip_id":"pad-6","track_id":"pad","start_beats":44,"pitch":59,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n371","clip_id":"pad-6","track_id":"pad","start_beats":44,"pitch":60,"duration_beats":3.95,"velocity":52,"channel":1},
+          {"note_id":"n372","clip_id":"pad-6","track_id":"pad","start_beats":44,"pitch":64,"duration_beats":3.95,"velocity":52,"channel":1}
+        ]
+      }
+    ],
+    "editing": {
+      "edit_epoch": 1,
+      "mode": "ai"
+    },
+    "format_version": 2,
+    "key_signature": "A minor",
+    "markers": [],
+    "master": {
+      "mute": false,
+      "volume": 0.78
+    },
+    "name": "Signal Bloom",
+    "project_id": "signal-bloom",
+    "redo_stack": [],
+    "revision": 1,
+    "schema": "reidom-project/v1",
+    "sections": [
+      {
+        "id": "intro",
+        "name": "Intro",
+        "start_beats": 0,
+        "duration_beats": 8
+      },
+      {
+        "id": "verse",
+        "name": "Verse",
+        "start_beats": 8,
+        "duration_beats": 16
+      },
+      {
+        "id": "lift",
+        "name": "Lift",
+        "start_beats": 24,
+        "duration_beats": 16
+      },
+      {
+        "id": "coda",
+        "name": "Coda",
+        "start_beats": 40,
+        "duration_beats": 8
+      }
+    ],
+    "selection": {
+      "project_id": "signal-bloom",
+      "range": {
+        "end_beats": 0,
+        "start_beats": 0
+      },
+      "revision": 1,
+      "schema": "reidom-midi-selection/v1",
+      "selected_clip_ids": [],
+      "selected_note_ids": [],
+      "selected_track_ids": [],
+      "selection_id": "selection-1",
+      "source": {
+        "engine": "juce",
+        "project_id": "signal-bloom"
+      },
+      "tempo": 96,
+      "time_signature": {
+        "denominator": 4,
+        "numerator": 4
+      },
+      "tracks": []
+    },
+    "tempo_map": [
+      {
+        "bpm": 96,
+        "start_beats": 0
+      }
+    ],
+    "time_signatures": [
+      {
+        "denominator": 4,
+        "numerator": 4,
+        "start_beats": 0
+      }
+    ],
+    "tracks": [
+      {
+        "arm": false,
+        "clip_ids": [
+          "lead-2",
+          "lead-6",
+          "lead-10"
+        ],
+        "color": "#b8f547",
+        "effects": {
+          "compressor": {
+            "enabled": false,
+            "ratio": 3,
+            "threshold_db": -18
+          },
+          "delay": {
+            "enabled": true,
+            "feedback": 0.239999994635582,
+            "mix": 0.090000003576279,
+            "time_ms": 240
+          },
+          "eq": {
+            "enabled": false,
+            "high_gain_db": 0,
+            "low_gain_db": 0,
+            "mid_gain_db": 0
+          },
+          "reverb": {
+            "enabled": true,
+            "mix": 0.100000001490116,
+            "room_size": 0.379999995231628
+          }
+        },
+        "gain_fades": [],
+        "gain_points": [],
+        "instrument_ref": "soft-synth-lead",
+        "midi_events": [],
+        "monitor": false,
+        "mute": false,
+        "name": "Glass Lead",
+        "pan": 0,
+        "role": "lead",
+        "solo": false,
+        "track_id": "lead",
+        "type": "midi",
+        "volume": 0.64
+      },
+      {
+        "arm": false,
+        "clip_ids": [
+          "chords-0",
+          "chords-2",
+          "chords-6",
+          "chords-10"
+        ],
+        "color": "#45c6ef",
+        "effects": {
+          "compressor": {
+            "enabled": false,
+            "ratio": 3,
+            "threshold_db": -18
+          },
+          "delay": {
+            "enabled": false,
+            "feedback": 0.239999994635582,
+            "mix": 0.119999997317791,
+            "time_ms": 240
+          },
+          "eq": {
+            "enabled": false,
+            "high_gain_db": 0,
+            "low_gain_db": 0,
+            "mid_gain_db": 0
+          },
+          "reverb": {
+            "enabled": false,
+            "mix": 0.140000000596046,
+            "room_size": 0.379999995231628
+          }
+        },
+        "gain_fades": [],
+        "gain_points": [],
+        "instrument_ref": "piano",
+        "midi_events": [],
+        "monitor": false,
+        "mute": false,
+        "name": "Felt Piano",
+        "pan": -0.14,
+        "role": "harmony",
+        "solo": false,
+        "track_id": "chords",
+        "type": "midi",
+        "volume": 0.52
+      },
+      {
+        "arm": false,
+        "clip_ids": [
+          "guitar-4",
+          "guitar-6"
+        ],
+        "color": "#ffae43",
+        "effects": {
+          "compressor": {
+            "enabled": false,
+            "ratio": 3,
+            "threshold_db": -18
+          },
+          "delay": {
+            "enabled": true,
+            "feedback": 0.239999994635582,
+            "mix": 0.100000001490116,
+            "time_ms": 310
+          },
+          "eq": {
+            "enabled": false,
+            "high_gain_db": 0,
+            "low_gain_db": 0,
+            "mid_gain_db": 0
+          },
+          "reverb": {
+            "enabled": false,
+            "mix": 0.140000000596046,
+            "room_size": 0.379999995231628
+          }
+        },
+        "gain_fades": [],
+        "gain_points": [],
+        "instrument_ref": "electric-guitar",
+        "midi_events": [],
+        "monitor": false,
+        "mute": false,
+        "name": "Guitar",
+        "pan": 0.25,
+        "role": "guitar",
+        "solo": false,
+        "track_id": "guitar",
+        "type": "midi",
+        "volume": 0.42
+      },
+      {
+        "arm": false,
+        "clip_ids": [
+          "bass-2",
+          "bass-6",
+          "bass-10"
+        ],
+        "color": "#d58cff",
+        "effects": {
+          "compressor": {
+            "enabled": true,
+            "ratio": 3,
+            "threshold_db": -18
+          },
+          "delay": {
+            "enabled": false,
+            "feedback": 0.239999994635582,
+            "mix": 0.119999997317791,
+            "time_ms": 240
+          },
+          "eq": {
+            "enabled": true,
+            "high_gain_db": 0,
+            "low_gain_db": 2,
+            "mid_gain_db": 0
+          },
+          "reverb": {
+            "enabled": false,
+            "mix": 0.140000000596046,
+            "room_size": 0.379999995231628
+          }
+        },
+        "gain_fades": [],
+        "gain_points": [],
+        "instrument_ref": "electric-bass",
+        "midi_events": [],
+        "monitor": false,
+        "mute": false,
+        "name": "Round Bass",
+        "pan": 0,
+        "role": "bass",
+        "solo": false,
+        "track_id": "bass",
+        "type": "midi",
+        "volume": 0.63
+      },
+      {
+        "arm": false,
+        "clip_ids": [
+          "drums-1",
+          "drums-2",
+          "drums-6"
+        ],
+        "color": "#b8f547",
+        "effects": {
+          "compressor": {
+            "enabled": true,
+            "ratio": 4,
+            "threshold_db": -14
+          },
+          "delay": {
+            "enabled": false,
+            "feedback": 0.239999994635582,
+            "mix": 0.119999997317791,
+            "time_ms": 240
+          },
+          "eq": {
+            "enabled": true,
+            "high_gain_db": 0,
+            "low_gain_db": 1,
+            "mid_gain_db": 0
+          },
+          "reverb": {
+            "enabled": false,
+            "mix": 0.140000000596046,
+            "room_size": 0.379999995231628
+          }
+        },
+        "gain_fades": [],
+        "gain_points": [],
+        "instrument_ref": "drum-kit",
+        "midi_events": [],
+        "monitor": false,
+        "mute": false,
+        "name": "Studio Drums",
+        "pan": 0,
+        "role": "drums",
+        "solo": false,
+        "track_id": "drums",
+        "type": "midi",
+        "volume": 0.65
+      },
+      {
+        "arm": false,
+        "clip_ids": [
+          "pad-0",
+          "pad-6"
+        ],
+        "color": "#45c6ef",
+        "effects": {
+          "compressor": {
+            "enabled": false,
+            "ratio": 3,
+            "threshold_db": -18
+          },
+          "delay": {
+            "enabled": false,
+            "feedback": 0.239999994635582,
+            "mix": 0.119999997317791,
+            "time_ms": 240
+          },
+          "eq": {
+            "enabled": true,
+            "high_gain_db": -2,
+            "low_gain_db": 0,
+            "mid_gain_db": 0
+          },
+          "reverb": {
+            "enabled": true,
+            "mix": 0.200000002980232,
+            "room_size": 0.620000004768372
+          }
+        },
+        "gain_fades": [],
+        "gain_points": [],
+        "instrument_ref": "warm-pad",
+        "midi_events": [],
+        "monitor": false,
+        "mute": false,
+        "name": "Dusk Pad",
+        "pan": -0.12,
+        "role": "pad",
+        "solo": false,
+        "track_id": "pad",
+        "type": "midi",
+        "volume": 0.31
+      }
+    ],
+    "transport": {
+      "dropped_midi_notes": 0,
+      "loop": false,
+      "loop_end_beats": 0,
+      "loop_start_beats": 0,
+      "metronome": false,
+      "playing": false,
+      "position": "001.1.1",
+      "position_beats": 0,
+      "punch": false,
+      "recording": false,
+      "sync": false,
+      "tempo": 96
+    },
+    "undo_stack": []
+  },
+  "schema": "reidom-project-file/v1"
+}
