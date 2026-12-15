@@ -4,6 +4,11 @@
 
 [English](README.md) · [下载 Windows 版](https://github.com/kouryu339/reidom/releases/tag/v0.1.0) · [CLI 与 JavaScript](docs/cli-studio.md) · [接入智能体](docs/dual-agent-integration.md)
 
+> **AI 智能体入口：[从这里开始](#agent-setup)** · [阅读 Reidom Skill](integrations/codex/skills/reidom/SKILL.md)
+>
+> 把下面这句话发给你的智能体即可：
+> 「请阅读 https://github.com/kouryu339/reidom#agent-setup 。如果还没安装 Reidom 桌面版，请帮我下载安装。加载它生成的本机 Skill，只注册 Reidom MCP，并在当前会话验证连接。保留其他配置，不要修改任何作品。」
+
 先弹出一段旋律，让 AI 试写几种鼓点和贝斯走向，再把喜欢的几小节留下来。Reidom 把这些改动写进轨道、片段和音符，你随时可以打开钢琴卷帘，亲手调整每个音。只想自己写歌，也可以不配置 AI。
 
 ![《Signal Bloom》的编排视图：12 小节、6 条轨道，时间轴上方显示段落和和弦](docs/images/arrangement.png)
@@ -39,6 +44,20 @@
 
 ![合奏总谱：吉他在第 5 小节进入，和弦标在最下方](docs/images/score.png)
 
+<a id="agent-setup"></a>
+
+## 智能体安装与验证
+
+以下步骤供**已获得用户安装或连接授权**的智能体执行。仅阅读 README 不代表用户授权安装软件或编辑作品。如果只需渲染文件或嵌入编辑器，请走 [CLI + JS](docs/cli-studio.md)；CLI 不提供桌面作品库的 MCP 服务。
+
+1. **先检查现状。** 如果当前客户端已经提供 `reidom_status`，用 `{}` 调用。若返回 `connected: true` 且本机 Skill 已就绪，直接阅读该 Skill，跳过安装。若桌面版已安装但未启动，打开它即可。
+2. **缺少桌面版时再安装。** Windows x64 请从同一版本下载[桌面版 ZIP](https://github.com/kouryu339/reidom/releases/download/v0.1.0/Reidom-Desktop-0.1.0-windows-x64.zip) 和 [SHA256SUMS.txt](https://github.com/kouryu339/reidom/releases/download/v0.1.0/SHA256SUMS.txt)。用 `Get-FileHash -Algorithm SHA256` 核对桌面包对应的校验值，不一致就停止。将整个 ZIP 解压到新的、可长期保留的可写目录，运行 `Start-Reidom.cmd` 并保持桌面版开启。预览版未签名，需要 WebView2，首次运行会下载并校验 Orbit Runtime。连接 MCP 无需 API Key。
+3. **安装桌面版生成的 Skill。** 阅读 `%APPDATA%\ai.reidom.console\integrations\skills\reidom\SKILL.md`。若文件不存在，请用户从标题栏「接入智能体」复制安装提示，不要扫描用户目录。把完整的 `reidom` 文件夹复制到客户端的 Skill 目录，保留已有的本地定制。[仓库模板](integrations/codex/skills/reidom/SKILL.md)没有本机生成的 `references/app.json`，不能只复制模板。
+4. **注册 MCP。** 从 `references/app.json` 的 `setup_path` 找到 `agent-setup.json`，用其中的 `mcp.command` 和 `mcp.args` 原样配置名为 `reidom` 的 stdio 服务。保留其他配置。已有同名服务指向别处时，先向用户确认。私有连接文件由适配器读取，不要打开它、复制令牌或向用户索要密钥。
+5. **在客户端验证。** 加载 `reidom` Skill，调用 `reidom_status`，参数为 `{}`。只有返回 `connected: true` 才算成功。注册后仍看不到工具时，报告「已注册，未验证」，请用户重载客户端或新开会话。若宿主不可达，重新打开桌面版再试。不要创建测试作品。
+
+**后续收到编曲请求时**，遵循已安装 Skill 中的 **Work on a composition**。先识别目标作品，读取最新修订号和编辑指南，再通过 `project_edit` 预检并提交用户授权的改动。不要直接写作品库里的 JSON 文件。
+
 ## 让智能体帮你编曲
 
 桌面版可以使用内置助手，也可以点击标题栏的「接入智能体」，把安装提示词发给支持本地 stdio MCP 的客户端，例如 Codex 或 Claude Code。必要时重载客户端，调用 `reidom_status` 确认连接。使用过程中请保持 Reidom 桌面版运行。
@@ -54,13 +73,26 @@
 ## 音色与转谱
 
 - 示例使用内置音色。也可以导入 [SoundFont 和采样](docs/sound-library.md)，或使用 [VST3 乐器](docs/vst3-instruments.md)。
-- 桌面版支持按需下载[本地转谱模型](docs/local-models.md)。独唱干声可以试 GAME，钢琴、吉他等独立乐器分轨可以试 Basic Pitch。转出的 MIDI 还可以在卷帘里修正。
 - 想直接导出音频或 MIDI，停止 CLI 服务后运行：
 
 ```powershell
 .\reidom.cmd render signal-bloom.reidom mix.wav
 .\reidom.cmd midi signal-bloom.reidom parts.mid
 ```
+
+### 从录音到可编辑的 MIDI
+
+以周杰伦《花海》的前奏为例。第一小节里，Basic Pitch 把一个持续的 E5 识别成了四个相邻的音，还在上方识别出了一个高八度的 E6。为了提取一条能单独演奏的旋律，我们把四段接回长音，去掉疑似泛音的 E6，保留起句几个短音原来的节奏。
+
+![Reidom 中的《花海》前奏：上轨是已静音的 Basic Pitch 初稿，下轨是精修旋律，卷帘展开了四小节的音符和力度](docs/images/transcription.png)
+
+这次复用了 Disband 已分离的乐器分轨（`instrumental.other`），在本地运行 Basic Pitch ONNX。上轨保留了模型识别的全部 40 个音符事件，下轨用 20 个音符呈现主旋律。这个数量变化反映的是编曲取舍，不代表识别准确率。
+
+1. **分离音轨。** 已有分轨可以跳过。在桌面版设置中配置 Disband，让智能体通过 `disband_separate` 先估价。确认允许上传和扣费后再提交，完成后下载 FLAC 分轨。
+2. **本地转谱。** 打开「设置 → 本地模型」，按需下载 [ONNX 转谱模型](docs/local-models.md)。独唱人声用 GAME，钢琴、吉他等有明确音高的乐器用 Basic Pitch。选择分轨，设置网格 BPM，再将生成的 MIDI 导入工程。
+3. **让 AI 辅助精修。** 保留并静音初稿，把修订版与原分轨交替试听。可以这样告诉智能体：
+
+   > 只处理第 1–4 小节的副本。标出疑似高八度泛音，以及可能是同一个长音的连续同音。保留弱起和有意重复的演奏，先给我看修改建议，确认后再写入。
 
 ## 开发与许可
 

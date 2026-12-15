@@ -4,6 +4,11 @@
 
 [简体中文](README.zh-CN.md) · [Windows downloads](https://github.com/kouryu339/reidom/releases/tag/v0.1.0) · [CLI & JavaScript](docs/cli-studio.md) · [Connect an agent](docs/dual-agent-integration.md)
 
+> **AI agents: [start here](#agent-setup)** · [Read the Reidom Skill](integrations/codex/skills/reidom/SKILL.md)
+>
+> To delegate setup, send your agent this prompt:
+> “Read https://github.com/kouryu339/reidom#agent-setup. Install Reidom Desktop if missing, load its local Skill, register only the Reidom MCP server and verify the connection in this session. Preserve my other settings. Do not change any projects.”
+
 Write a melody, ask an agent to arrange the rhythm section, then open the piano roll and change the notes yourself. Reidom keeps the result as editable tracks, clips and MIDI notes. You can use it without an AI account.
 
 ![Signal Bloom in Reidom: six tracks under a twelve-bar timeline with sections and chord changes](docs/images/arrangement.png)
@@ -39,6 +44,18 @@ Switch to **Score** to see the same passage in notation. Choose the full ensembl
 
 ![The six-part score with the guitar resting until bar 5 and chord symbols below the bass staff](docs/images/score.png)
 
+## Agent setup
+
+For an agent **asked to install or connect Reidom**, use the following steps. Reading this README alone is not permission to install software or edit music. If the user only wants to render a file or embed the editor, use the [CLI + JS guide](docs/cli-studio.md) instead. The CLI does not host the desktop MCP service.
+
+1. **Check first.** If the client already offers `reidom_status`, call it with `{}`. If it returns `connected: true` and the local Skill is available, read that Skill and skip installation. If Desktop is installed but closed, start it instead of reinstalling.
+2. **Install Desktop if missing.** On Windows x64, download the [Desktop ZIP](https://github.com/kouryu339/reidom/releases/download/v0.1.0/Reidom-Desktop-0.1.0-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/kouryu339/reidom/releases/download/v0.1.0/SHA256SUMS.txt) from the same release. Compare `Get-FileHash -Algorithm SHA256` with the Desktop entry. Stop on a mismatch. Extract the whole ZIP into a new, permanent, writable folder and run `Start-Reidom.cmd`. The unsigned preview requires WebView2; first launch downloads and verifies Orbit Runtime. Keep Desktop running. No API key is needed for MCP.
+3. **Install the generated Skill.** Read `%APPDATA%\ai.reidom.console\integrations\skills\reidom\SKILL.md`. If absent, ask the user for the setup prompt from **Connect agent** in Reidom's title bar. Do not scan their profile. Copy the complete generated `reidom` folder into the client's Skill directory, preserving local customizations. The [repository template](integrations/codex/skills/reidom/SKILL.md) alone lacks the machine-specific `references/app.json`.
+4. **Register MCP.** Follow `references/app.json` → `setup_path` → `agent-setup.json`. Use the manifest's exact `mcp.command` and `mcp.args` for the `reidom` stdio server. Preserve other entries. If an existing registration points elsewhere, confirm before replacing it. The adapter reads the private connection file; never open it, copy tokens or request credentials.
+5. **Verify in the client.** Load the `reidom` Skill and call `reidom_status` with `{}`. Report success only for `connected: true`. If tools are missing, report **registered, not verified** and ask the user to reload the client or start a new session. If the host is unavailable, reopen Desktop and retry. Do not create a test project.
+
+**For subsequent music requests**, use the installed Skill's **Work on a composition** section. Identify the requested project, read its current revision and editing guide, then use `project_edit` to validate and apply authorized changes. Never write directly to library JSON files.
+
 ## Work with an agent
 
 In Desktop, use the built-in assistant or click **Connect agent** and send the setup prompt to a client that supports local stdio MCP, such as Codex or Claude Code. Reload the client if needed, then ask it to call `reidom_status`. Keep Reidom running.
@@ -54,13 +71,26 @@ The built-in assistant works on the current project. **Local MCP can access the 
 ## Sound and transcription
 
 - Play the example with built-in sounds, import [SoundFonts and samples](docs/sound-library.md), or load [VST3 instruments](docs/vst3-instruments.md).
-- In Desktop, download [local transcription models](docs/local-models.md) when needed. Use GAME for an isolated vocal or Basic Pitch for a pitched instrument stem. Check the resulting MIDI in the piano roll.
 - For headless exports, stop the server first, then run:
 
 ```powershell
 .\reidom.cmd render signal-bloom.reidom mix.wav
 .\reidom.cmd midi signal-bloom.reidom parts.mid
 ```
+
+### From a recording to editable MIDI
+
+In the opening of Jay Chou’s *Sea of Flowers* (花海), the lead holds an E5. Basic Pitch split it into four notes and also picked up an E6 above it. For a single playable melody, we joined the four fragments and left out the possible overtone. The short pickup notes keep their original timing.
+
+![Reidom showing the muted Basic Pitch draft above the edited melody, with the four-bar phrase open in the piano roll](docs/images/transcription.png)
+
+This example used an existing Disband stem (`instrumental.other`) and ran Basic Pitch ONNX locally. The top track preserves all 40 detected events. The lower track is one interpretation of the lead in 20 notes, not an accuracy score.
+
+1. **Separate the recording.** Already have stems? Skip this step. Otherwise, configure Disband in Desktop settings. Ask the agent to estimate the cost with `disband_separate`. Approve the upload and credit cost before submitting, then download the FLAC stems.
+2. **Transcribe locally.** Under **Settings → Local models**, download [GAME for solo vocals or Basic Pitch for pitched instruments](docs/local-models.md). Choose a stem, set the BPM for the grid, then import the resulting MIDI into the project.
+3. **Refine with an agent.** Keep the first pass muted and compare the edit with the source by ear. For example:
+
+   > Work on a copy of bars 1–4. Flag likely octave overtones and repeated notes that might be one sustained tone. Preserve pickups and intentional re-attacks. Show me the proposed changes before applying them.
 
 ## For developers
 
