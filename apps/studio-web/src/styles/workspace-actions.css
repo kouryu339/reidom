@@ -1,0 +1,73 @@
+.song-empty {
+  padding: min(9vh, 72px) clamp(18px, 5vw, 54px);
+}
+.song-empty h1 {
+  margin: 0 0 18px;
+  color: var(--text);
+  font-size: 24px;
+  font-weight: 600;
+}
+.song-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.song-empty-actions[hidden] { display: none; }
+.song-empty-actions button { min-height: 38px; padding: 0 14px; }
+.song-empty-actions button:first-child { color: var(--chrome-1); background: var(--accent); border-color: transparent; }
+#empty-add-track { display: inline-flex; align-items: center; gap: 7px; }
+:is(#add-track, #empty-add-track) svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+#roll-first-note { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.drum-steps-open #roll-first-note { display: none; }
+
+#command-palette { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+:is(#command-palette, .command-results) kbd {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 840px) {
+  #command-palette kbd { display: none; }
+}
+
+.command-palette {
+  position: fixed;
+  inset: min(12vh, 90px) 0 auto;
+  margin: 0 auto;
+  width: min(520px, calc(100vw - 32px));
+  max-height: 80vh;
+  overflow: auto;
+  color: var(--text);
+  background: #18221d;
+  border-color: var(--line-soft);
+}
+.command-palette header { padding: 14px 16px 10px; }
+.command-palette h2 { margin: 0; font-size: 17px; }
+.command-palette input {
+  width: calc(100% - 32px);
+  min-height: 38px;
+  margin: 0 16px 8px;
+  padding-inline: 10px;
+  color: var(--text);
+  background: var(--bg);
+}
+.command-palette input::placeholder { color: var(--muted); opacity: 1; }
+.command-results { max-height: min(48vh, 340px); overflow: auto; padding: 2px 8px 10px; }
+.command-results button {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-inline: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: start;
+}
+.command-results button:hover,
+.command-results button:focus-visible { border-color: var(--line-soft); background: #2a3b32; }
+.command-empty { margin: 4px 16px 16px; color: var(--muted); font-size: 13px; }

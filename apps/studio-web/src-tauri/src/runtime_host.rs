@@ -14,7 +14,7 @@ use crate::state::AppState;
 use crate::app_paths::{path_string, read_json, ReidomPaths};
 
 const ABI_VERSION: u32 = 1;
-const ORBIT_RUNTIME_VERSION: &str = "0.5.0";
+const ORBIT_RUNTIME_LOCK: &str = include_str!("../../../../config/orbit-runtime.lock.json");
 const OK: c_int = 0;
 const ERR_BAD_STATE: c_int = 3;
 const ERR_TIMEOUT: c_int = 4;
@@ -33,6 +33,7 @@ type FreeStringFn = unsafe extern "C" fn(*mut c_char);
 #[derive(Clone)]
 pub struct RuntimeHost {
     core: Arc<Mutex<RuntimeCore>>,
+    orbit_token: String,
 }
 
 pub struct RuntimeConnection {
@@ -63,7 +64,10 @@ impl RuntimeHost {
         let mut core = RuntimeCore::load(&library_path)?;
         core.create_runtime(&paths.create_options)?;
 
-        let resources = read_json(&paths.resources_path)?;
+        let mut resources = read_json(&paths.resources_path)?;
+        let tools = app.state::<crate::commands::SharedToolService>();
+        let endpoint = tools.lock().map_err(|_| "MIDI tool service lock poisoned")?.address();
+        resources["rpc_endpoints"][0]["endpoint"] = json!(endpoint.to_string());
         core.invoke(
             "runtime.register_resources",
             json!({ "registration": resources }),
@@ -85,6 +89,7 @@ impl RuntimeHost {
         let version = core.version.clone();
         let host = RuntimeHost {
             core: Arc::new(Mutex::new(core)),
+            orbit_token: app.state::<crate::commands::agents::DesktopCredentials>().orbit.clone(),
         };
         host.spawn_event_pump(app);
         Ok(RuntimeConnection {
@@ -111,15 +116,15 @@ impl RuntimeHost {
         result
     }
 
-    pub fn spawn_conversation(&self) -> Result<String, String> {
-        self.spawn_from_checkpoint(None)
+    pub fn spawn_conversation(&self, project_id: &str) -> Result<String, String> {
+        self.spawn_from_checkpoint(project_id, None)
     }
 
-    pub fn spawn_from_checkpoint(&self, snapshot: Option<Value>) -> Result<String, String> {
+    pub fn spawn_from_checkpoint(&self, project_id: &str, snapshot: Option<Value>) -> Result<String, String> {
         let spawn = json!({
             "schema": "agent-runtime-conversation-spawn/v1",
             "cluster_id": "reidom-music",
-            "tool_host_context": reidom_tool_host_context()
+            "tool_host_context": {"reidom":{"orbit_token":self.orbit_token, "project_id":project_id}}
         });
         let (command, payload) = match snapshot {
             Some(snapshot) => ("conversation.spawn_from_snapshot", json!({"spawn":spawn,"snapshot":snapshot})),
@@ -166,15 +171,6 @@ impl RuntimeHost {
             }
         })
     }
-}
-
-fn reidom_tool_host_context() -> Value {
-    json!({
-        "reidom": {
-            "engine_endpoint": env::var("REIDOM_ENGINE_ENDPOINT")
-                .unwrap_or_else(|_| "127.0.0.1:47120".to_string())
-        }
-    })
 }
 
 #[derive(Clone, Copy)]
@@ -272,9 +268,12 @@ impl RuntimeCore {
             }
 
             let version_text = borrowed_string(version());
-            if version_text.trim_start_matches('v') != ORBIT_RUNTIME_VERSION {
+            let lock: Value = serde_json::from_str(ORBIT_RUNTIME_LOCK)
+                .map_err(|error| format!("invalid Orbit Runtime lock: {error}"))?;
+            let expected_version = lock["runtime_version"].as_str().ok_or("missing Orbit Runtime version")?;
+            if version_text.trim_start_matches('v') != expected_version {
                 return Err(format!(
-                    "Orbit Runtime version mismatch: expected {ORBIT_RUNTIME_VERSION}, got {version_text}"
+                    "Orbit Runtime version mismatch: expected {expected_version}, got {version_text}"
                 ));
             }
             Ok(Self {
@@ -407,6 +406,7 @@ fn discover_library_path(resource_dir: &Path, repo_root: &Path) -> Result<PathBu
         resource_dir.join("orbit").join("agent_runtime.dll"),
         resource_dir.join("orbit").join("libagent_runtime.so"),
         resource_dir.join("orbit").join("libagent_runtime.dylib"),
+        repo_root.join("bin").join("agent_runtime.dll"),
         repo_root.join("agent_runtime.dll"),
         repo_root
             .join("apps")

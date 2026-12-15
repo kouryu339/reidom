@@ -1,0 +1,89 @@
+dialog.studio-dialog {
+  width: min(var(--dialog-width, 440px), calc(100vw - 32px));
+  max-block-size: calc(100dvh - 32px);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--chrome-1);
+  color: var(--text);
+  box-shadow: 0 18px 54px rgb(22 48 35 / 16%), 0 2px 6px rgb(22 48 35 / 6%);
+}
+.studio-dialog::backdrop { background: rgb(31 46 39 / 32%); backdrop-filter: none; }
+.studio-dialog > :is(form, .settings-shell) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-block-size: calc(100dvh - 34px);
+  gap: 0;
+  margin: 0;
+  padding: 0;
+}
+.studio-dialog .studio-dialog-header, .studio-dialog .studio-dialog-footer { padding: 14px 20px; }
+.studio-dialog .studio-dialog-header { border-block-end: 1px solid var(--line-soft); }
+.studio-dialog .studio-dialog-header h2 { margin: 0; font-size: 18px; font-weight: 650; line-height: 1.35; }
+.studio-dialog-body {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.studio-dialog .studio-dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  border-block-start: 1px solid var(--line-soft);
+  background: var(--chrome-0);
+}
+.studio-dialog-footer button { min-height: var(--control-height); padding-inline: 12px; border-radius: var(--control-radius); }
+.studio-dialog-footer [data-preview] { margin-inline-end: auto; }
+.studio-dialog-footer [data-dialog-status] { flex: 1 0 100%; }
+dialog.studio-dialog .dialog-primary{color:white;background:var(--accent);border-color:transparent;padding-inline:16px}
+dialog.studio-dialog .dialog-primary:not(:disabled):hover { background:#184b38;color:white }
+.studio-dialog .studio-dialog-footer [data-dialog-close]:not(:disabled){background:var(--chrome-1)}
+.studio-dialog .studio-dialog-footer [data-dialog-close]:hover:not(:disabled){background:var(--chrome-2)}
+.studio-dialog .dialog-danger { background: #9c3933; border-color: transparent; color: #fffefa; }
+.studio-dialog .dialog-danger:not(:disabled):hover { background: #84302b; }
+.studio-dialog :is(button, input, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.studio-dialog-body label { min-width: 0; gap: 6px; font-size: 12px; }
+.studio-dialog-body > p { margin: 0; color: var(--muted); line-height: 1.55; }
+.studio-dialog-body :is(input:not([type="checkbox"], [type="radio"]), select) {
+  width: 100%; min-width: 0; min-height: var(--control-height); border-radius: var(--control-radius);
+}
+.studio-dialog [data-dialog-status] { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.studio-dialog [data-dialog-status]:empty { display: none; }
+.studio-dialog [data-dialog-status][data-error] { color: var(--red); }
+.studio-dialog [hidden] { display: none; }
+.studio-dialog.agent-connection-dialog { --dialog-width: 500px; }
+.agent-connection-dialog [data-prompt] {
+  margin: 0;
+  padding: 12px;
+  max-block-size: 11rem;
+  overflow: auto;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--control-radius);
+  background: var(--slot);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.studio-dialog.sound-picker { --dialog-width: 520px; }
+.studio-dialog.sound-picker .sound-picker-list { max-height: min(31vh, 248px); border: 1px solid var(--line-soft); border-radius: var(--control-radius); }
+.studio-dialog.sound-picker .sound-picker-list label { border-color: var(--line-soft); }
+.studio-dialog.sound-picker .sound-picker-list label:last-child { border-bottom: 0; }
+.studio-dialog.sound-picker .sound-picker-list label:has(:checked) { background: var(--primary-surface); }
+.studio-dialog.sound-picker .sound-picker-list label:not(:has(:checked)):hover { background: var(--chrome-2); }
+.studio-dialog.sound-picker .sound-picker-list input { width: auto; }
+.device-dialog fieldset[data-device-fields]:not([hidden]) { display: grid; gap: 14px; padding: 0; border: 0; margin: 0; min-width: 0; }
+.device-dialog .device-disclosure { padding-block: 8px; border-block-start: 1px solid var(--line-soft); }
+.device-dialog .device-disclosure summary { color: var(--text); cursor: pointer; }
+.device-dialog .device-disclosure > :not(summary) { margin-block-start: 8px; }
+.device-dialog .device-diagnostic, .device-dialog .device-empty { margin: 0; color: var(--muted); overflow-wrap: anywhere; }

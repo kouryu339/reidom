@@ -7,6 +7,14 @@
 #include <vector>
 
 #include "../audio/TrackEffects.h"
+#include "../audio/MidiPlayback.h"
+#include "../audio/NotePerformance.h"
+#include "../audio/TrackGainFades.h"
+#include "../audio/TrackGainPoints.h"
+#include "../audio/SamplerSound.h"
+#include "../audio/SoundFont.h"
+#include "../audio/Vst3Live.h"
+#include "TimelineMap.h"
 #include "../protocol/JsonUtils.h"
 
 namespace reidom::engine {
@@ -16,9 +24,12 @@ inline constexpr std::size_t kMaxRealtimeTracks = 64;
 struct Note {
     juce::String id;
     int pitch = 60;
+    // All stored times use quarter-note beats, irrespective of the time signature.
     double start = 0.0;
     double duration = 1.0;
     int velocity = 90;
+    int channel = 1;
+    reidom::audio::PerformancePtr performance{};
 };
 
 struct Clip {
@@ -35,6 +46,10 @@ struct Track {
     juce::String name;
     juce::String role = "unknown";
     juce::String instrument = "midi";
+    reidom::audio::SamplerSound sampler;
+    reidom::audio::DrumSamples drumSamples;
+    reidom::audio::SoundFont soundFont;
+    reidom::audio::Vst3Slot vst3, vst3Instrument;
     juce::String color = "#6c7a91";
     bool mute = false;
     bool solo = false;
@@ -43,6 +58,9 @@ struct Track {
     double volume = 0.85;
     double pan = 0.0;
     reidom::audio::TrackEffectSettings effects;
+    juce::var midiEvents = juce::var(juce::Array<juce::var>{});
+    std::vector<reidom::audio::TrackGainFade> gainFades;
+    std::vector<reidom::audio::TrackGainPoint> gainPoints;
 };
 
 struct Transport {
@@ -59,11 +77,20 @@ struct Transport {
 };
 
 struct ProjectState {
+    struct Master { double volume = 1.0; bool mute = false; };
     juce::String id = newId("project");
     juce::String name = "Untitled MIDI";
     int64_t revision = 0;
     juce::String keySignature = "unknown";
+    int numerator = 4;
+    int denominator = 4;
+    std::vector<TempoChange> tempoChanges;
+    std::vector<MeterChange> meterChanges;
+    juce::var sections = juce::var(juce::Array<juce::var>{});
+    juce::var markers = juce::var(juce::Array<juce::var>{});
+    juce::var chords = juce::var(juce::Array<juce::var>{});
     Transport transport;
+    Master master;
     std::vector<Track> tracks;
     std::vector<Clip> clips;
     std::vector<juce::String> selectedTrackIds;
@@ -99,6 +126,14 @@ struct RenderNote {
     double gain = 0.5;
     double pan = 0.0;
     BuiltinVoice voice = BuiltinVoice::piano;
+    int channel = 1;
+    double clipEndBeat = 0.0;
+    double phaseIntegral = 0.0;
+    double startSeconds = 0.0, endSeconds = 0.0;
+    int velocity = 90;
+    reidom::audio::PerformancePtr performance{};
+    reidom::audio::Gesture gesture{};
+    juce::String sourceClip;
 };
 
 struct RenderTrack {
@@ -106,10 +141,24 @@ struct RenderTrack {
     bool audible = true;
     reidom::audio::TrackEffectSettings effects;
     std::vector<RenderNote> notes;
+    std::vector<double> noteEndPrefix;
+    reidom::audio::MidiPlayback midi;
+    bool hasMidi = false;
+    std::vector<reidom::audio::TrackGainFade> gainFades;
+    std::vector<reidom::audio::TrackGainPoint> gainPoints;
+    reidom::audio::SamplerSound sampler;
+    reidom::audio::DrumSamples drumSamples;
+    reidom::audio::SoundFont soundFont;
+    reidom::audio::Vst3Slot vst3, vst3Instrument;
+    std::shared_ptr<reidom::audio::Vst3Live> insert, instrument;
+    double volume = 0.85, pan = 0.0;
 };
 
 struct AudioSnapshot {
-    double tempo = 120.0;
+    uint64_t generation = 0;
+    double masterGain = 1.0;
+    double tailSeconds = 0.0;
+    TimelineMap timeline;
     double endBeat = 4.0;
     bool loop = false;
     bool metronome = false;
@@ -132,6 +181,7 @@ struct ActiveMidiNote {
     int pitch = 60;
     int velocity = 90;
     double startBeat = 0.0;
+    std::uintptr_t source = 0;
 };
 
 struct PendingMidiNote {
@@ -140,6 +190,7 @@ struct PendingMidiNote {
     int velocity = 90;
     double startBeat = 0.0;
     double durationBeats = 0.25;
+    int channel = 1;
 };
 
 struct LiveMidiNote {
@@ -150,6 +201,8 @@ struct LiveMidiNote {
     double pan = 0.0;
     double startedSeconds = 0.0;
     BuiltinVoice voice = BuiltinVoice::piano;
+    std::uintptr_t source = 0;
+    int velocity = 90;
 };
 
 }  // namespace reidom::engine

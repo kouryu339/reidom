@@ -1,0 +1,17 @@
+[
+  {
+    "id": "starter.wurlitzer", "family": "piano", "zh": "Wurlitzer 电钢琴", "en": "Wurlitzer EP200",
+    "program": 4, "mapping": "Wurlitzer EP200/Wurlitzer EP200.sfz",
+    "repo": "sfzinstruments/GregSullivan.E-Pianos", "revision": "8c3e581acda3594b553948ff0222d4f84a698376"
+  },
+  {
+    "id": "starter.steel_guitar", "family": "guitar", "zh": "钢弦木吉他", "en": "Steel-string acoustic guitar",
+    "program": 25, "mapping": "Discord GM/Melodic/026-Acoustic Guitar (steel).sfz",
+    "repo": "sfzinstruments/Discord-SFZ-GM-Bank", "revision": "7a9c478fe331f94f246d33332f0adedb25bbbe27"
+  },
+  {
+    "id": "starter.clean_guitar", "family": "guitar", "zh": "清音电吉他", "en": "Clean electric guitar",
+    "program": 27, "mapping": "EGuitarFSBS-clean bridge small 20260807.sfz",
+    "repo": "freepats/electric-guitar-FSBS-clean", "revision": "192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91"
+  }
+]

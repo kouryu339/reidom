@@ -50,6 +50,5 @@ lib/
 # Never accidentally add the nested checkout as an incomplete gitlink.
 /third_party/JUCE/
 
-# This dependency ships compiled JS, not a Reidom build product.
-!/apps/studio-web/vendor/orbit-runtime/conversation-element/dist/
-!/apps/studio-web/vendor/orbit-runtime/conversation-element/dist/**
+# CLI advisory lock files are not project data.
+*.reidom.lock

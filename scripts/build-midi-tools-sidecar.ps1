@@ -5,9 +5,13 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
+$Pin = Get-Content -Raw -LiteralPath (Join-Path $RepoRoot 'config/orbit-runtime.lock.json') | ConvertFrom-Json
+if (-not $AiFrameworkDir) {
+    $AiFrameworkDir = Join-Path $RepoRoot "build/orbit-release/$($Pin.release_tag)/orbit-runtime-$($Pin.release_commit)"
+}
 
 if (-not $AiFrameworkDir -or -not (Test-Path -LiteralPath $AiFrameworkDir)) {
-    throw "Set AI_FRAMEWORK_DIR or pass -AiFrameworkDir pointing to an Orbit Runtime 0.5.0 checkout."
+    throw "Run scripts/fetch-orbit-runtime-release.ps1 or provide the pinned Orbit Runtime $($Pin.release_tag) source."
 }
 
 if ($Python -and (Test-Path -LiteralPath $Python -PathType Container)) {
@@ -46,6 +50,7 @@ foreach ($Path in @($Sdk, $Proto, $ToolSource, $Entry)) {
     --paths $Sdk `
     --paths $ToolSource `
     --add-data "$Proto;." `
+    --add-data "$(Join-Path $RepoRoot 'contracts/project-edit.v1.json');." `
     --collect-all grpc_tools `
     --collect-all google.protobuf `
     --distpath $Dist `
@@ -58,4 +63,9 @@ $Built = Join-Path $Dist "reidom-midi-tools.exe"
 $Target = Join-Path $RepoRoot "apps\studio-web\src-tauri\binaries\reidom-midi-tools-x86_64-pc-windows-msvc.exe"
 if (-not (Test-Path -LiteralPath $Built)) { throw "MIDI tool service executable was not produced." }
 Copy-Item -LiteralPath $Built -Destination $Target -Force
+$OfficialRoot = Join-Path $RepoRoot "build/orbit-release/$($Pin.release_tag)/orbit-runtime-$($Pin.release_commit)"
+if ((Resolve-Path -LiteralPath $AiFrameworkDir).Path -eq (Resolve-Path -LiteralPath $OfficialRoot -ErrorAction SilentlyContinue).Path) {
+    [ordered]@{release_commit = $Pin.release_commit; sha256 = (Get-FileHash -LiteralPath $Target -Algorithm SHA256).Hash} |
+        ConvertTo-Json | Set-Content -LiteralPath (Join-Path $BuildRoot 'orbit-release.json') -Encoding UTF8
+}
 Write-Output "MIDI tool service ready: $Target"

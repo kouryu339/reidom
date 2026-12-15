@@ -1,44 +1,44 @@
+import { t } from '../../shared/i18n.js';
+
 const mutationSelectors = [
   '[data-edit]', '[data-clip-action]', '[data-quick-action]:not([data-quick-action="open-editor"])',
-  '[data-track-control]', '[data-control]', '[data-route-state]', '#add-track', '#import-midi', '#mock-midi',
-  '#undo-command', '#redo-command', '#tempo-input', '#set-loop-range',
+  '[data-track-control]', '[data-control]', '[data-route-state]', '#add-track', '#import-midi', '#open-midi-project', '#mock-midi',
+  '#undo-command', '#redo-command', '[data-menu-command]', '#tempo-input', '#set-loop-range',
   '[data-transport="recording"]', '[data-transport="loop"]', '[data-transport="metronome"]',
-  '#track-effects-panel input', '#track-effects-panel select', '#track-effects-panel button',
+  '#track-effects-panel input', '#track-effects-panel select',
+  '#track-effects-panel button:not([data-close-track-effects], [data-open-master-output], [data-back-to-notes])',
   '#clip-inspector input', '#clip-inspector button[type="submit"]',
+  '#roll-key', '#note-operations',
 ].join(',');
 
-export function createEditMode({ state, service, refresh, report }) {
+export function createEditMode({ state, service, applySnapshot, report, beforeChange = async()=>{} }) {
   const shell = document.querySelector('#app-shell');
   const button = document.querySelector('#edit-mode');
   const label = document.querySelector('#edit-mode-status');
-  let switching = false;
+  const heading = document.querySelector('#project-heading');
+  let switching = false, reading = false;
+  const writable = () => manual() && !reading && !switching;
   const manual = () => state.project?.editing?.mode === 'manual';
 
-  button.addEventListener('click', async () => {
-    if (switching) return;
-    switching = true; button.disabled = true;
+  async function setManual(enabled) {
+    if (switching || reading) return false;
+    if (manual() === enabled) return true;
+    switching = true; render();
     try {
-      await service().setEditMode(manual() ? 'ai' : 'manual');
+      await beforeChange();
+      const snapshot = await service().setEditMode(enabled ? 'manual' : 'ai');
       state.interaction = null; state.clipInteraction = null;
-      await refresh();
-    } catch (error) { report(`模式切换失败：${error.message}`); }
+      applySnapshot(snapshot);
+      if (manual() !== enabled) throw new Error('未能读取新的编辑模式，请重试');
+      return true;
+    } catch (error) { report(`模式切换失败：${error.message}`); return false; }
     finally { switching = false; render(); }
-  });
-
-  const menu = document.querySelector('#project-menu');
-  const menuBody = menu.querySelector('.project-menu-body');
-  for (const id of ['open-project','save-project','import-midi','mock-midi','export-midi','export-wav','open-device-settings']) {
-    const control = document.getElementById(id);
-    if (control) menuBody.append(control);
   }
-  menuBody.addEventListener('click', (event) => {
-    if (event.target.closest('button:not(:disabled)')) menu.open = false;
-  });
-  document.addEventListener('click', (event) => { if (!menu.contains(event.target)) menu.open = false; });
+  button.addEventListener('click', () => void setManual(!manual()));
 
   // Capture prevents controls from opening editing flows while read-only.
   for (const type of ['click','change','submit']) document.addEventListener(type, (event) => {
-    if (!manual() && event.target.closest?.(mutationSelectors)) {
+    if (!writable() && event.target.closest?.(mutationSelectors)) {
       event.preventDefault(); event.stopImmediatePropagation();
     }
   }, true);
@@ -46,14 +46,18 @@ export function createEditMode({ state, service, refresh, report }) {
   function render() {
     const editing = manual();
     shell.dataset.editMode = editing ? 'manual' : 'ai';
-    button.textContent = editing ? '完成编辑' : '手动编辑';
+    button.textContent = t(editing ? 'done' : 'manual');
     button.setAttribute('aria-pressed', String(editing));
     button.disabled = switching || !state.project?.editing;
-    label.textContent = editing ? '手动编辑中 · AI 暂停修改' : 'AI 创作 · 作品只读';
-    document.querySelector('#workspace-title').textContent = state.project?.name || '新的作品';
-    for (const control of document.querySelectorAll(mutationSelectors)) control.disabled = !editing;
-    const empty = document.querySelector('#song-empty');
-    empty.hidden = editing || Boolean(state.project?.tracks?.length);
+    heading.hidden = state.project?.project_id === 'empty';
+    label.hidden = !editing;
+    label.textContent = t('aiPaused');
+    for (const control of document.querySelectorAll(mutationSelectors)) control.disabled = !writable();
   }
-  return { render, manual };
+  function setReading(value) {
+    reading=value;
+    shell.toggleAttribute("data-reading",value);
+    render();
+  }
+  return { render, manual, writable, setReading, setManual, get reading(){return reading;}, get switching(){return switching;} };
 }

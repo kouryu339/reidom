@@ -1,3 +1,4 @@
+use reidom_host::studio_request;
 use std::fs;
 use std::sync::Arc;
 
@@ -6,7 +7,7 @@ use tauri::{AppHandle, Manager, State};
 
 use super::SharedEngine;
 
-async fn call_engine(state: State<'_, SharedEngine>, request: Value) -> Result<Value, String> {
+pub(super) async fn call_engine(state: State<'_, SharedEngine>, request: Value) -> Result<Value, String> {
     let engine = Arc::clone(state.inner());
     tauri::async_runtime::spawn_blocking(move || {
         engine
@@ -20,7 +21,7 @@ async fn call_engine(state: State<'_, SharedEngine>, request: Value) -> Result<V
 
 #[tauri::command]
 pub async fn engine_edit_mode(state: State<'_, SharedEngine>, mode: String) -> Result<Value, String> {
-    call_engine(state, json!({"method":"edit.mode", "source":"user", "mode":mode})).await
+    call_engine(state, studio_request("engine_edit_mode",&json!({"mode":mode}))?).await
 }
 
 #[tauri::command]
@@ -38,7 +39,7 @@ pub async fn engine_status(state: State<'_, SharedEngine>) -> Result<Value, Stri
 
 #[tauri::command]
 pub async fn engine_snapshot(state: State<'_, SharedEngine>) -> Result<Value, String> {
-    call_engine(state, json!({"method": "snapshot.get"})).await
+    call_engine(state, studio_request("engine_snapshot",&Value::Null)?).await
 }
 
 #[tauri::command]
@@ -50,6 +51,7 @@ pub async fn engine_device_settings(state: State<'_, SharedEngine>) -> Result<Va
 pub async fn engine_configure_devices(
     state: State<'_, SharedEngine>,
     output_device: String,
+    follow_system_output: Option<bool>,
     sample_rate: f64,
     buffer_size: i64,
     midi_input_ids: Vec<String>,
@@ -59,6 +61,7 @@ pub async fn engine_configure_devices(
         json!({
             "method": "devices.configure",
             "output_device": output_device,
+            "follow_system_output": follow_system_output.unwrap_or(output_device.is_empty()),
             "sample_rate": sample_rate,
             "buffer_size": buffer_size,
             "midi_input_ids": midi_input_ids,
@@ -74,7 +77,7 @@ pub async fn engine_apply_command(
 ) -> Result<Value, String> {
     call_engine(
         state,
-        json!({"method": "command.apply", "command": command}),
+        studio_request("engine_apply_command",&json!({"command":command}))?,
     )
     .await
 }
@@ -116,7 +119,7 @@ pub async fn engine_import_midi(
 
 #[tauri::command]
 pub async fn engine_export_midi(state: State<'_, SharedEngine>) -> Result<Value, String> {
-    call_engine(state, json!({"method": "project.export_midi"})).await
+    call_engine(state, studio_request("engine_export_midi",&Value::Null)?).await
 }
 
 #[tauri::command]
@@ -126,19 +129,14 @@ pub async fn engine_import_project(
 ) -> Result<Value, String> {
     call_engine(
         state,
-        json!({"method": "project.import_json", "project": project, "source": "user"}),
+        json!({"method": "document.library", "action": "import", "project": project}),
     )
     .await
 }
 
 #[tauri::command]
 pub async fn engine_export_project(state: State<'_, SharedEngine>) -> Result<Value, String> {
-    call_engine(state, json!({"method": "project.export_json"})).await
-}
-
-#[tauri::command]
-pub async fn engine_render_wav(state: State<'_, SharedEngine>) -> Result<Value, String> {
-    call_engine(state, json!({"method": "project.render_wav"})).await
+    call_engine(state, studio_request("engine_export_project",&Value::Null)?).await
 }
 
 fn autosave_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
@@ -192,22 +190,22 @@ pub async fn engine_restore_autosave(
         .ok_or_else(|| "autosave contains no project".to_string())?;
     call_engine(
         state,
-        json!({"method": "project.import_json", "project": project, "source": "restore"}),
+        json!({"method":"document.library","action":"recover","project":project}),
     )
     .await
 }
 
 #[tauri::command]
 pub async fn engine_undo(state: State<'_, SharedEngine>) -> Result<Value, String> {
-    call_engine(state, json!({"method": "history.undo"})).await
+    call_engine(state, studio_request("engine_undo",&Value::Null)?).await
 }
 
 #[tauri::command]
 pub async fn engine_redo(state: State<'_, SharedEngine>) -> Result<Value, String> {
-    call_engine(state, json!({"method": "history.redo"})).await
+    call_engine(state, studio_request("engine_redo",&Value::Null)?).await
 }
 
 #[tauri::command]
 pub async fn engine_command_log(state: State<'_, SharedEngine>) -> Result<Value, String> {
-    call_engine(state, json!({"method": "history.get"})).await
+    call_engine(state, studio_request("engine_command_log",&Value::Null)?).await
 }

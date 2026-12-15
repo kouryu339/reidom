@@ -1,0 +1,19 @@
+[
+  {"id":"starter.violin","family":"strings","zh":"独奏小提琴 · 长弓","en":"Solo violin · Sustain","program":40,"mapping":"SViolinVib","sustain":true},
+  {"id":"starter.violin_short","family":"strings","zh":"独奏小提琴 · 短弓","en":"Solo violin · Spiccato","program":52,"mapping":"SViolinSpic"},
+  {"id":"starter.violin_pizz","family":"strings","zh":"独奏小提琴 · 拨弦","en":"Solo violin · Pizzicato","program":45,"mapping":"SViolinPizz"},
+  {"id":"starter.viola","family":"strings","zh":"中提琴组 · 长弓","en":"Viola section · Sustain","program":41,"mapping":"ViolaEnsSusVib","sustain":true},
+  {"id":"starter.cello","family":"strings","zh":"大提琴组 · 长弓","en":"Cello section · Sustain","program":42,"mapping":"CelloEnsSusVib","sustain":true},
+  {"id":"starter.contrabass","family":"strings","zh":"低音提琴 · 长弓","en":"Contrabass · Sustain","program":43,"mapping":"ContrabassSusNV","sustain":true},
+  {"id":"starter.trumpet","family":"brass","zh":"小号","en":"Trumpet","program":56,"mapping":"TrumpetSus","sustain":true},
+  {"id":"starter.horn","family":"brass","zh":"圆号","en":"French horn","program":60,"mapping":"FHornSus","sustain":true},
+  {"id":"starter.trombone","family":"brass","zh":"长号","en":"Tenor trombone","program":57,"mapping":"TromboneSus","sustain":true},
+  {"id":"starter.tuba","family":"brass","zh":"大号","en":"Tuba","program":58,"mapping":"TubaSus","sustain":true},
+  {"id":"starter.flute","family":"woodwinds","zh":"长笛","en":"Concert flute","program":73,"mapping":"FluteSusNV","sustain":true},
+  {"id":"starter.piccolo","family":"woodwinds","zh":"短笛","en":"Piccolo","program":72,"mapping":"PiccoloSus","sustain":true},
+  {"id":"starter.clarinet","family":"woodwinds","zh":"单簧管","en":"Clarinet","program":71,"mapping":"ClarinetSus","sustain":true},
+  {"id":"starter.oboe","family":"woodwinds","zh":"双簧管","en":"Oboe","program":68,"mapping":"OboeSusNV","sustain":true},
+  {"id":"starter.bassoon","family":"woodwinds","zh":"巴松","en":"Bassoon","program":70,"mapping":"BassoonSus","sustain":true},
+  {"id":"starter.snare","family":"drums","zh":"独立军鼓","en":"Concert snare","program":116,"mapping":"GM-StylePerc","percussion":true},
+  {"id":"starter.timpani","family":"drums","zh":"定音鼓","en":"Timpani","program":47,"mapping":"Timpani"}
+]

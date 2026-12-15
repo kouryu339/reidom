@@ -1,0 +1,79 @@
+.arrangement-row > .arrangement-track-head {
+  grid-template: minmax(0, 1fr) 23px 3px / minmax(0, 1fr);
+  gap: 3px;
+  align-content: stretch;
+  padding: 5px 9px 6px 11px;
+  background: var(--chrome-1);
+  border-inline-start: 1px solid var(--line-soft);
+  border-inline-end: 1px solid var(--line-soft);
+  box-shadow: inset 0 -1px var(--line-soft);
+}
+
+.arrangement-row.selected > .arrangement-track-head {
+  background: color-mix(in srgb, var(--track-color) 12%, var(--chrome-1));
+  border-inline-start-color: var(--track-color);
+  box-shadow: inset 0 -1px var(--line-soft);
+}
+
+.arrangement-row.active:not(.selected) > .arrangement-track-head {
+  background: var(--chrome-2);
+  box-shadow: inset 0 -1px var(--line-soft);
+}
+
+.track-identity {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: start;
+}
+
+.track-index {
+  color: color-mix(in srgb, var(--track-color) 78%, var(--text));
+  font: 11px/1.3 "Cascadia Code", Consolas, monospace;
+}
+
+.track-identity-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.arrangement-row .track-identity-text small { margin-top: 3px; color: var(--muted); font-size: 10px; }
+.track-identity:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.track-head-controls { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.track-head-controls button {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--control-height-compact);
+  width: var(--control-height-compact);
+  min-height: var(--control-height-compact);
+  height: var(--control-height-compact);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  color: var(--muted);
+  background: var(--chrome-2);
+  font-size: 11px;
+  line-height: 1;
+}
+.track-head-controls button:not(:disabled):hover { border-color: var(--line); }
+.track-head-controls [hidden] { display: none; }
+.track-head-controls .track-sound { width: 42px; color: var(--text); }
+.track-head-controls .track-more { margin-inline-start: auto; }
+.track-more svg { fill: currentColor; }
+.track-more[data-attention="record"] { color: #ffaaa3; }
+.track-more[data-attention="monitor"] { color: var(--accent); }
+.track-head-controls [aria-pressed="true"],
+.track-head-controls [aria-expanded="true"] {
+  color: #14221c;
+  background: var(--accent);
+}
+.track-head-controls button:focus-visible,
+.track-identity:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.track-head-meter { height: 3px; align-self: stretch; }

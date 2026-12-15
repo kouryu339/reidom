@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Reidom local sound source",
+  "type": "object",
+  "required": [
+    "schema",
+    "file"
+  ],
+  "properties": {
+    "schema": {
+      "const": "reidom-source/v1"
+    },
+    "file": {
+      "type": "string",
+      "pattern": "^[^/\\\\:]+\\.[sS][fF]2$"
+    },
+    "tag": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48,
+      "description": "Optional display category, not a track type. Unknown or absent tags appear under Custom sources."
+    }
+  }
+}

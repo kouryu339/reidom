@@ -179,8 +179,7 @@ button:active {
 .transport-cluster,
 .project-controls,
 .browser-tabs,
-.mode-switch,
-.editor-tools {
+.mode-switch {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -492,8 +491,7 @@ label {
 }
 
 .browser-tabs button,
-.mode-switch button,
-.editor-tools button {
+.mode-switch button {
   min-height: 23px;
   font-size: 11px;
 }
@@ -692,8 +690,7 @@ label {
   overflow: auto;
 }
 
-.project-header,
-.lower-zone-tabs {
+.project-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -981,10 +978,6 @@ label {
   user-select: none;
 }
 
-.arrangement-row:nth-child(4n + 2) .clip { background: var(--track-b); }
-.arrangement-row:nth-child(4n + 3) .clip { background: var(--track-c); }
-.arrangement-row:nth-child(4n + 4) .clip { background: var(--track-d); }
-
 .clip span {
   position: relative;
   z-index: 1;
@@ -1021,13 +1014,5 @@ label {
   border-radius: 2px;
   background: rgba(0, 0, 0, 0.28);
   cursor: ew-resize;
-}
-
-.clip:hover,
-.clip.selected {
-  border-color: #e7eef6;
-  box-shadow:
-    0 0 0 1px rgba(238, 242, 247, 0.92),
-    0 0 0 4px rgba(184, 245, 71, 0.16);
 }
 

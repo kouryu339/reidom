@@ -1,10 +1,12 @@
 #include "ReidomEngine.h"
+#include "NoteEditBounds.h"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <set>
 #include <utility>
+#include <unordered_set>
 
 #include "../audio/DeviceSettings.h"
 #include "../protocol/JsonUtils.h"
@@ -18,6 +20,9 @@ juce::var ReidomEngine::applyCommand(const juce::var& command) {
         return error("project_mismatch", "Command project_id does not match the active project");
     if (boolProperty(command, "preview"))
         return error("preview_unsupported", "Preview commands are not applied by the engine");
+    if (!property(command, "edit_epoch").isVoid() &&
+        doubleProperty(command, "edit_epoch", -1) != static_cast<double>(editEpoch_))
+        return error("edit_mode_conflict", "Command belongs to an older edit mode");
     const auto idempotencyKey = stringProperty(command, "idempotency_key");
     if (idempotencyKey.isEmpty())
         return error("invalid_idempotency_key", "Command idempotency_key is required");
@@ -41,7 +46,16 @@ juce::var ReidomEngine::applyCommand(const juce::var& command) {
     const auto type = stringProperty(command, "type");
     const auto payload = property(command, "payload");
     const auto source = stringProperty(command, "source");
-    const auto viewing = type == "selection.set" || (type == "transport.set_state" &&
+    const auto panic = type == "transport.panic";
+    const auto transportCommand = type == "transport.set_state" || panic;
+    const auto rawBeat = property(payload,"position_beats");
+    if (type == "transport.set_state" && !rawBeat.isVoid()) {
+        const auto beat = doubleProperty(payload,"position_beats",-1);
+        if ((!rawBeat.isInt() && !rawBeat.isInt64() && !rawBeat.isDouble()) ||
+            !std::isfinite(beat) || beat < 0 || beat > 100000)
+            return error("invalid_transport_position","Invalid playhead beat");
+    }
+    const auto viewing = type == "selection.set" || panic || (type == "transport.set_state" &&
         property(payload, "tempo").isVoid() && property(payload, "bpm").isVoid() &&
         property(payload, "loop").isVoid() && property(payload, "loop_start_beats").isVoid() &&
         property(payload, "loop_end_beats").isVoid() && property(payload, "metronome").isVoid() &&
@@ -53,14 +67,29 @@ juce::var ReidomEngine::applyCommand(const juce::var& command) {
     justFinalizedRecording_ = false;
     const auto startingRecording = type == "transport.set_state" && !project_.transport.recording &&
         !property(payload, "recording").isVoid() && boolProperty(payload, "recording");
+    const auto stopping = transportCommand && (panic ||
+        (!property(payload, "playing").isVoid() && !boolProperty(payload, "playing")) ||
+        (project_.transport.recording && !property(payload, "recording").isVoid() && !boolProperty(payload, "recording")));
+    if (startingRecording && practiceLease_.load()>juce::Time::getMillisecondCounterHiRes())
+        return error("practice_active","请先停止试奏室 MIDI 录制");
+    if (startingRecording && (stopping || !boolProperty(payload, "playing", playing_.load()) ||
+        std::ranges::none_of(project_.tracks, &Track::arm)))
+        return error("recording_not_ready", "Arm a track and start playback before recording");
+    if (project_.transport.recording &&
+        (!viewing || (transportCommand && (!property(payload, "position").isVoid() || !rawBeat.isVoid()) && !stopping)))
+        return error("recording_active", "Stop recording before changing the project or seeking");
     if (startingRecording) {
         recordingStartState_ = project_;
         recordedInTake_ = false;
+        droppedMidiNotes_.store(0);
     }
-    if (type == "transport.set_state" && project_.transport.recording &&
-        !property(payload, "recording").isVoid() && !boolProperty(payload, "recording")) {
+    if (stopping) {
+        // Close the MIDI producer before finalizing the take on the command thread.
+        recording_.store(false);
         finishActiveMidiNotes(playheadBeats_.load());
         drainRecordedNotes();
+        previewNote_.store(nullptr);
+        effectsResetRequested_.store(true);
     }
     const auto before = project_;
     if (const auto failure = mutate(type, payload); failure.has_value()) {
@@ -73,7 +102,7 @@ juce::var ReidomEngine::applyCommand(const juce::var& command) {
          !property(payload, "loop").isVoid() || !property(payload, "loop_start_beats").isVoid() ||
          !property(payload, "loop_end_beats").isVoid() || !property(payload, "metronome").isVoid());
     const auto transient = type == "selection.set" ||
-        (type == "transport.set_state" && !justFinalizedRecording_ && !transportPersistent);
+        (transportCommand && !justFinalizedRecording_ && !transportPersistent);
     if (justFinalizedRecording_ && recordingStartState_.has_value())
         undo_.push_back(*recordingStartState_);
     else if (!transient)
@@ -113,10 +142,22 @@ std::optional<juce::String> ReidomEngine::mutate(const juce::String& type, const
             project_.selectionEndBeat = std::max(
                 project_.selectionStartBeat, doubleProperty(range, "end_beats", project_.selectionStartBeat));
         }
+        else project_.selectionStartBeat = project_.selectionEndBeat = 0.0;
         return std::nullopt;
     }
+    if (type == "song.set_structure") return setSongStructure(payload);
+    if (type == "song.duplicate_section") return duplicateSongSection(payload);
+    if (type == "master.set_state") return setMaster(payload);
+    if (type == "transport.panic")
+        return mutate("transport.set_state", object({{"playing", false}, {"recording", false}}));
     if (type == "transport.set_state") {
-        if (!property(payload, "position").isVoid()) {
+        if (!property(payload, "position_beats").isVoid()) {
+            effectsResetRequested_.store(true);
+            const auto beat = doubleProperty(payload,"position_beats");
+            playheadBeats_.store(beat);
+            project_.transport.position = positionFromBeats(beat);
+        } else if (!property(payload, "position").isVoid()) {
+            effectsResetRequested_.store(true);
             project_.transport.position = stringProperty(payload, "position");
             playheadBeats_.store(beatsFromPosition(project_.transport.position));
         }
@@ -131,6 +172,8 @@ std::optional<juce::String> ReidomEngine::mutate(const juce::String& type, const
         assignBool(payload, "playing", project_.transport.playing);
         const auto wasRecording = project_.transport.recording;
         assignBool(payload, "recording", project_.transport.recording);
+        if (!project_.transport.playing)
+            project_.transport.recording = false;
         if (!property(payload, "loop_start_beats").isVoid())
             project_.transport.loopStartBeat = std::max(0.0,
                 doubleProperty(payload, "loop_start_beats"));
@@ -142,7 +185,6 @@ std::optional<juce::String> ReidomEngine::mutate(const juce::String& type, const
             justFinalizedRecording_ = recordedInTake_;
         recording_.store(project_.transport.recording);
         playing_.store(project_.transport.playing);
-        rebuildAudioSnapshot();
         return std::nullopt;
     }
     if (type == "routes.set_state")
@@ -151,6 +193,8 @@ std::optional<juce::String> ReidomEngine::mutate(const juce::String& type, const
         return mutateEffects(payload);
     if (type == "arrangement.add_track")
         return addArrangementTrack(payload);
+    if (type == "tracks.import_midi")
+        return appendMidiTracks(payload);
     if (type.startsWith("tracks."))
         return mutateTracks(type, payload);
     if (type.startsWith("notes."))
@@ -182,9 +226,9 @@ std::optional<juce::String> ReidomEngine::addArrangementTrack(const juce::var& p
     double end = 0.0;
     for (const auto& event : *events) {
         const auto bar = std::max(1, intProperty(event, "bar", 1));
-        const auto beat = std::clamp(doubleProperty(event, "b", 1.0), 1.0, 4.99999);
+        const auto beat = std::clamp(doubleProperty(event, "b", 1.0), 1.0, project_.numerator + 0.99999);
         const auto start = std::max(0.0, doubleProperty(
-            event, "start_beats", (bar - 1) * 4.0 + beat - 1.0));
+            event, "start_beats", ((bar - 1) * project_.numerator + beat - 1.0) * (4.0 / project_.denominator)));
         const auto duration = std::max(
             0.03125, doubleProperty(event, "duration_beats", doubleProperty(event, "l", 0.25)));
         Note note{
@@ -208,92 +252,37 @@ std::optional<juce::String> ReidomEngine::addArrangementTrack(const juce::var& p
     return std::nullopt;
 }
 
-std::optional<juce::String> ReidomEngine::mutateRoute(const juce::var& payload) {
-    const auto trackId = stringProperty(payload, "track_id");
-    const auto state = property(payload, "state");
-    auto* track = findTrack(trackId);
-    if (track == nullptr)
-        return "Unknown track: " + trackId;
-    assignBool(state, "mute", track->mute);
-    assignBool(state, "solo", track->solo);
-    assignBool(state, "arm", track->arm);
-    assignBool(state, "monitor", track->monitor);
-    if (!property(state, "volume").isVoid())
-        track->volume = std::clamp(doubleProperty(state, "volume", track->volume), 0.0, 1.5);
-    if (!property(state, "pan").isVoid())
-        track->pan = std::clamp(doubleProperty(state, "pan", track->pan), -1.0, 1.0);
-    return std::nullopt;
-}
-
-std::optional<juce::String> ReidomEngine::mutateEffects(const juce::var& payload) {
-    const auto trackId = stringProperty(payload, "track_id");
-    auto* track = findTrack(trackId);
-    if (track == nullptr)
-        return "Unknown track: " + trackId;
-    const auto effect = stringProperty(payload, "effect").toLowerCase();
-    const auto parameters = property(payload, "parameters");
-    const auto enabled = property(payload, "enabled");
-    if (effect == "eq") {
-        if (!enabled.isVoid())
-            track->effects.eqEnabled = boolProperty(payload, "enabled", track->effects.eqEnabled);
-        track->effects.lowGainDb = static_cast<float>(std::clamp(
-            doubleProperty(parameters, "low_gain_db", track->effects.lowGainDb), -12.0, 12.0));
-        track->effects.midGainDb = static_cast<float>(std::clamp(
-            doubleProperty(parameters, "mid_gain_db", track->effects.midGainDb), -12.0, 12.0));
-        track->effects.highGainDb = static_cast<float>(std::clamp(
-            doubleProperty(parameters, "high_gain_db", track->effects.highGainDb), -12.0, 12.0));
-        return std::nullopt;
-    }
-    if (effect == "compressor") {
-        if (!enabled.isVoid())
-            track->effects.compressorEnabled = boolProperty(
-                payload, "enabled", track->effects.compressorEnabled);
-        track->effects.compressorThresholdDb = static_cast<float>(std::clamp(
-            doubleProperty(parameters, "threshold_db", track->effects.compressorThresholdDb),
-            -48.0, 0.0));
-        track->effects.compressorRatio = static_cast<float>(std::clamp(
-            doubleProperty(parameters, "ratio", track->effects.compressorRatio), 1.0, 12.0));
-        return std::nullopt;
-    }
-    if (effect == "delay") {
-        if (!enabled.isVoid())
-            track->effects.delayEnabled = boolProperty(payload, "enabled", track->effects.delayEnabled);
-        track->effects.delayTimeMs = static_cast<float>(std::clamp(
-            doubleProperty(parameters, "time_ms", track->effects.delayTimeMs), 20.0, 1500.0));
-        track->effects.delayFeedback = static_cast<float>(std::clamp(
-            doubleProperty(parameters, "feedback", track->effects.delayFeedback), 0.0, 0.82));
-        track->effects.delayMix = static_cast<float>(std::clamp(
-            doubleProperty(parameters, "mix", track->effects.delayMix), 0.0, 0.65));
-        return std::nullopt;
-    }
-    if (effect == "reverb") {
-        if (!enabled.isVoid())
-            track->effects.reverbEnabled = boolProperty(payload, "enabled", track->effects.reverbEnabled);
-        track->effects.reverbRoomSize = static_cast<float>(std::clamp(
-            doubleProperty(parameters, "room_size", track->effects.reverbRoomSize), 0.0, 1.0));
-        track->effects.reverbMix = static_cast<float>(std::clamp(
-            doubleProperty(parameters, "mix", track->effects.reverbMix), 0.0, 0.65));
-        return std::nullopt;
-    }
-    return "Unknown built-in effect: " + effect;
-}
 
 std::optional<juce::String> ReidomEngine::mutateTracks(const juce::String& type, const juce::var& payload) {
     if (type == "tracks.add") {
+        const auto createClip = boolProperty(payload, "create_clip", true);
+        const auto kind = stringProperty(payload,"kind","midi");
+        if ((kind != "midi" && kind != "instrument") || stringProperty(payload,"type","midi") != "midi")
+            return "Audio tracks are not supported in this version";
+        if (project_.tracks.size() >= kMaxRealtimeTracks)
+            return "A project supports up to 64 tracks";
+        if (createClip && project_.clips.size() >= 2048)
+            return "A project supports up to 2048 clips";
         Track track;
         track.id = newId("track");
         track.name = stringProperty(payload, "name", "新建轨道").substring(0, 80);
         track.role = stringProperty(payload, "role", "midi").substring(0, 40);
         track.instrument = stringProperty(payload, "instrument", "piano").substring(0, 80);
+        if (track.instrument == "sampler")
+            if (auto failure = setTrackSampler(track, property(payload, "sampler"))) return failure;
+        if (track.instrument == "soundfont")
+            if (auto failure = setTrackSoundFont(track, property(payload,"soundfont"))) return failure;
         track.color = stringProperty(payload, "color", colorForTrack(static_cast<int>(project_.tracks.size())));
         project_.tracks.push_back(track);
-        Clip clip;
-        clip.id = newId("clip");
-        clip.trackId = track.id;
-        clip.name = track.name + " 片段";
-        clip.start = std::max(0.0, doubleProperty(payload, "start_beats", playheadBeats_.load()));
-        clip.duration = std::max(0.25, doubleProperty(payload, "duration_beats", 4.0));
-        project_.clips.push_back(std::move(clip));
+        if (createClip) {
+            Clip clip;
+            clip.id = newId("clip");
+            clip.trackId = track.id;
+            clip.name = track.name + " 片段";
+            clip.start = std::max(0.0, doubleProperty(payload, "start_beats", playheadBeats_.load()));
+            clip.duration = std::max(0.25, doubleProperty(payload, "duration_beats", 4.0));
+            project_.clips.push_back(std::move(clip));
+        }
         project_.selectedTrackIds = {track.id};
         project_.selectedClipIds.clear();
         project_.selectedNoteIds.clear();
@@ -319,9 +308,32 @@ std::optional<juce::String> ReidomEngine::mutateTracks(const juce::String& type,
         return std::nullopt;
     }
     if (type == "tracks.set_instrument") {
-        found->instrument = stringProperty(payload, "instrument", "piano").substring(0, 80);
+        const auto instrument = stringProperty(payload, "instrument", "piano").substring(0, 80);
+        if (instrument == "sampler") {
+            if (auto failure = setTrackSampler(*found, property(payload, "sampler"))) return failure;
+        } else {
+            found->sampler = {};
+        }
+        if (instrument!="drums" && instrument!="drum-kit") found->drumSamples = {};
+        if (instrument=="soundfont") {
+            if (auto failure=setTrackSoundFont(*found,property(payload,"soundfont"))) return failure;
+        } else found->soundFont={};
+        found->instrument = instrument;
         found->role = stringProperty(payload, "role", found->role).substring(0, 40);
         return std::nullopt;
+    }
+    if (type == "tracks.set_drum_sample") {
+        if (found->instrument!="drums" && found->instrument!="drum-kit")
+            return "Drum samples require a drum kit";
+        const auto pitch = property(payload,"pitch");
+        if (!pitch.isInt()) return "Invalid drum pad pitch";
+        const auto index = reidom::audio::drumPadIndex(static_cast<int>(pitch));
+        if (index<0) return "Unknown drum pad pitch";
+        if (boolProperty(payload,"reset")) {
+            found->drumSamples[static_cast<std::size_t>(index)] = {};
+            return std::nullopt;
+        }
+        return setTrackSampler(*found,property(payload,"sampler"),index);
     }
     if (type == "tracks.reorder") {
         const auto oldIndex = static_cast<int>(std::distance(project_.tracks.begin(), found));
@@ -335,25 +347,136 @@ std::optional<juce::String> ReidomEngine::mutateTracks(const juce::String& type,
     return "Unsupported track command: " + type;
 }
 
+std::optional<juce::String> ReidomEngine::setTrackSampler(Track& track, const juce::var& payload, int pad) {
+    auto& current = pad<0 ? track.sampler : track.drumSamples[static_cast<std::size_t>(pad)];
+    auto sound = current;
+    if (auto failure = reidom::audio::readSamplerSound(payload, sound)) return failure;
+    if (pad>=0 && sound.rootPitch!=reidom::audio::kDrumPadPitches[static_cast<std::size_t>(pad)])
+        return "The original pitch must match the drum pad";
+    auto totalBytes = sound.source->fileBytes;
+    const auto addBytes = [&](const reidom::audio::SamplerSound& sample) {
+        if (&sample!=&current && sample.source) totalBytes += sample.source->fileBytes;
+    };
+    for (const auto& item : project_.tracks) {
+        if (item.id!=track.id || pad>=0) addBytes(item.sampler);
+        for (const auto& itemPad : item.drumSamples) addBytes(itemPad);
+    }
+    if (totalBytes > reidom::audio::kMaxProjectSampleBytes)
+        return "Embedded WAV samples are limited to 2 MiB per project";
+    if (sound.source != current.source) {
+        std::unordered_set<const reidom::audio::SampleData*> sources;
+        std::size_t memory = 0;
+        const auto account = [&](const reidom::audio::SamplerSound& sampler) {
+            const auto* sample = sampler.source.get();
+            if (sample && sources.insert(sample).second)
+                memory += sample->frames.size() * sizeof(float) + sample->encodedWav.length();
+        };
+        const auto accountState = [&](const ProjectState& state) {
+            for (const auto& item : state.tracks) {
+                account(item.sampler);
+                for (const auto& itemPad : item.drumSamples) account(itemPad);
+            }
+        };
+        account(sound);
+        accountState(project_);
+        for (const auto& state : undo_) accountState(state);
+        for (const auto& state : redo_) accountState(state);
+        if (memory > 32 * 1024 * 1024)
+            return "Sample history is full; save and reopen the project before replacing more samples";
+    }
+    current = std::move(sound);
+    return std::nullopt;
+}
+
+std::optional<juce::String> ReidomEngine::setTrackSoundFont(Track& track, const juce::var& payload) {
+    auto sound=track.soundFont;
+    if (auto failure=reidom::audio::readSoundFont(payload,sound)) return failure;
+    auto bytes=reidom::audio::soundFontBytes(sound);
+    for (const auto& item : project_.tracks)
+        if (item.id!=track.id) bytes+=reidom::audio::soundFontBytes(item.soundFont);
+    if (bytes>reidom::audio::kSoundFontBytes) return "Project SoundFont budget is 6 MiB";
+    std::unordered_set<const reidom::audio::SoundFontBank*> banks;
+    std::size_t memory=0;
+    const auto account=[&](const reidom::audio::SoundFont& font) {
+        if (font.bank && banks.insert(font.bank.get()).second) memory+=reidom::audio::soundFontMemory(font);
+    };
+    const auto visit=[&](const ProjectState& state) { for (const auto& item : state.tracks) account(item.soundFont); };
+    account(sound); visit(project_);
+    for (const auto& state : undo_) visit(state);
+    for (const auto& state : redo_) visit(state);
+    if (memory>48*1024*1024) return "SoundFont history is full; save and reopen the project before changing banks";
+    track.soundFont=std::move(sound);
+    return std::nullopt;
+}
+
 std::optional<juce::String> ReidomEngine::mutateNotes(const juce::String& type, const juce::var& payload) {
     auto ids = stringArrayProperty(payload, "note_ids");
+    if (type == "notes.paste") {
+        auto* clip = findClip(stringProperty(payload, "clip_id"));
+        const auto values = property(payload, "notes");
+        const auto* entries = values.getArray();
+        if (!clip || !entries || entries->isEmpty() || entries->size() > 4096)
+            return "Paste requires an existing clip and 1–4096 notes";
+        std::size_t existing = 0;
+        for (const auto& part : project_.clips) existing += part.notes.size();
+        if (existing + static_cast<std::size_t>(entries->size()) > kProjectNoteLimit)
+            return "A project supports up to 65536 notes";
+        std::vector<Note> notes;
+        notes.reserve(static_cast<std::size_t>(entries->size()));
+        for (const auto& entry : *entries) {
+            const auto start = doubleProperty(entry, "start_beats", -1);
+            const auto duration = doubleProperty(entry, "duration_beats", -1);
+            const auto pitch = doubleProperty(entry, "pitch", -1);
+            const auto velocity = doubleProperty(entry, "velocity", -1);
+            const auto channel = doubleProperty(entry, "channel", -1);
+            if (!std::isfinite(start) || !std::isfinite(duration) ||
+                start < clip->start || duration < kMinimumNoteBeats ||
+                start + duration > clip->start + clip->duration + 1e-8 ||
+                !std::isfinite(pitch) || pitch < 0 || pitch > 127 || pitch != std::floor(pitch) ||
+                !std::isfinite(velocity) || velocity < 1 || velocity > 127 || velocity != std::floor(velocity) ||
+                !std::isfinite(channel) || channel < 1 || channel > 16 || channel != std::floor(channel))
+                return "Pasted notes must fit the target clip and use valid MIDI values";
+            notes.push_back({newId("note"), static_cast<int>(pitch), start, duration,
+                             static_cast<int>(velocity), static_cast<int>(channel)});
+            if (auto failure = audio::readPerformance(property(entry,"performance"),notes.back().performance)) return failure;
+        }
+        project_.selectedTrackIds = {clip->trackId};
+        project_.selectedClipIds.clear();
+        project_.selectedNoteIds.clear();
+        for (const auto& note : notes) project_.selectedNoteIds.push_back(note.id);
+        clip->notes.insert(clip->notes.end(), notes.begin(), notes.end());
+        return std::nullopt;
+    }
     if (type == "notes.add") {
         auto* clip = findClip(stringProperty(payload, "clip_id"));
         if (clip == nullptr)
             return "Unknown clip";
+        const auto start = doubleProperty(payload, "start_beats", clip->start);
+        const auto duration = doubleProperty(payload, "duration_beats", 1.0);
+        if (!std::isfinite(start) || !std::isfinite(duration) || start < clip->start ||
+            duration < kMinimumNoteBeats || start + duration > clip->start + clip->duration + 1e-8)
+            return "New note must fit in the selected clip";
+        std::size_t noteCount = 0;
+        for (const auto& part : project_.clips) noteCount += part.notes.size();
+        if (noteCount >= kProjectNoteLimit)
+            return "A project supports up to 65536 notes";
         Note note{
             newId("note"),
             std::clamp(intProperty(payload, "pitch", 60), 0, 127),
-            std::max(0.0, doubleProperty(payload, "start_beats")),
-            std::max(0.03125, doubleProperty(payload, "duration_beats", 1.0)),
+            start,
+            duration,
             std::clamp(intProperty(payload, "velocity", 90), 1, 127),
         };
+        if (auto failure = audio::readPerformance(property(payload,"performance"),note.performance)) return failure;
         clip->notes.push_back(note);
+        clip->notes.back().channel=std::clamp(intProperty(payload,"channel",1),1,16);
         project_.selectedNoteIds = {note.id};
         project_.selectedClipIds.clear();
         return std::nullopt;
     }
     if (type == "notes.batch_update") {
+        if (!property(payload, "clip_id").isVoid())
+            return applyClipNoteTiming(payload);
         const auto* edits = property(payload, "edits").getArray();
         if (edits == nullptr || edits->isEmpty())
             return "Batch update requires edits";
@@ -389,6 +512,11 @@ std::optional<juce::String> ReidomEngine::mutateNotes(const juce::String& type, 
     const std::set<juce::String> selected(ids.begin(), ids.end());
 
     if (type == "notes.delete") {
+        std::size_t found = 0;
+        for (const auto& clip : project_.clips)
+            found += std::count_if(clip.notes.begin(), clip.notes.end(), [&](const Note& note) { return selected.contains(note.id); });
+        if (found != selected.size())
+            return "One or more notes no longer exist";
         for (auto& clip : project_.clips)
             std::erase_if(clip.notes, [&](const Note& note) { return selected.contains(note.id); });
         project_.selectedNoteIds.clear();
@@ -396,15 +524,31 @@ std::optional<juce::String> ReidomEngine::mutateNotes(const juce::String& type, 
     }
     if (type == "notes.duplicate") {
         const auto offset = doubleProperty(payload, "delta_beats", 1.0);
+        if (!std::isfinite(offset))
+            return "Duplicate offset must be finite";
+        std::size_t count = 0, found = 0;
+        for (const auto& clip : project_.clips) {
+            count += clip.notes.size();
+            for (const auto& note : clip.notes) {
+                if (!selected.contains(note.id)) continue;
+                ++found;
+                const auto start = note.start + offset;
+                if (start < clip.start || start + note.duration > clip.start + clip.duration + 1e-8)
+                    return "Duplicated notes must fit in their clips";
+            }
+        }
+        if (found != selected.size() || count + found > kProjectNoteLimit)
+            return "Duplicate requires existing notes within the project note limit";
         std::vector<juce::String> created;
         for (auto& clip : project_.clips) {
-            const auto original = clip.notes;
-            for (const auto& note : original) {
+            const auto originalCount = clip.notes.size();
+            for (std::size_t index = 0; index < originalCount; ++index) {
+                const auto& note = clip.notes[index];
                 if (!selected.contains(note.id))
                     continue;
                 auto copy = note;
                 copy.id = newId("note");
-                copy.start = std::max(0.0, copy.start + offset);
+                copy.start += offset;
                 clip.notes.push_back(copy);
                 created.push_back(copy.id);
             }
@@ -413,24 +557,56 @@ std::optional<juce::String> ReidomEngine::mutateNotes(const juce::String& type, 
         return std::nullopt;
     }
 
+    const bool move = type == "notes.move";
+    const bool resize = type == "notes.resize";
+    const bool transpose = type == "notes.transpose";
+    const bool quantize = type == "notes.quantize";
+    double beats = 0;
+    int semitones = 0;
+    if (move || resize || transpose) {
+        NoteEditBounds bounds;
+        std::size_t found = 0;
+        for (const auto& clip : project_.clips)
+            for (const auto& note : clip.notes)
+                if (selected.contains(note.id)) {
+                    bounds.include(clip, note);
+                    ++found;
+                }
+        if (found != selected.size())
+            return "One or more notes no longer exist";
+        const auto requested = doubleProperty(payload, "delta_beats");
+        if (!std::isfinite(requested))
+            return "Note movement must be finite";
+        if (move) beats = std::clamp(requested, bounds.firstMove, bounds.lastMove);
+        if (resize) beats = std::clamp(requested, bounds.shortestResize, bounds.longestResize);
+        semitones = std::clamp(intProperty(payload, transpose ? "semitones" : "delta_pitch"), bounds.down, bounds.up);
+    }
+    const auto grid = doubleProperty(payload, "grid_beats", 0.25);
+    if (quantize && (!std::isfinite(grid) || grid < kMinimumNoteBeats || grid > 100000.0))
+        return "Quantize grid is out of range";
+
     bool matched = false;
     for (auto& clip : project_.clips) {
         for (auto& note : clip.notes) {
             if (!selected.contains(note.id))
                 continue;
             matched = true;
-            if (type == "notes.transpose")
-                note.pitch = std::clamp(note.pitch + intProperty(payload, "semitones"), 0, 127);
-            else if (type == "notes.move") {
-                note.start = std::max(0.0, note.start + doubleProperty(payload, "delta_beats"));
-                note.pitch = std::clamp(note.pitch + intProperty(payload, "delta_pitch"), 0, 127);
-            } else if (type == "notes.resize")
-                note.duration = std::max(0.03125, note.duration + doubleProperty(payload, "delta_beats"));
+            if (transpose)
+                note.pitch += semitones;
+            else if (move) {
+                note.start += beats;
+                note.pitch += semitones;
+            } else if (resize)
+                note.duration += beats;
             else if (type == "notes.velocity")
                 note.velocity = std::clamp(intProperty(payload, "velocity", note.velocity), 1, 127);
-            else if (type == "notes.quantize") {
-                const auto grid = std::max(0.03125, doubleProperty(payload, "grid_beats", 0.25));
-                note.start = std::round(note.start / grid) * grid;
+            else if (quantize) {
+                NoteEditBounds bounds;
+                bounds.include(clip, note);
+                const auto first = std::ceil((note.start + bounds.firstMove - 1e-8) / grid);
+                const auto last = std::floor((note.start + bounds.lastMove + 1e-8) / grid);
+                if (first <= last)
+                    note.start = std::clamp(std::round(note.start / grid), first, last) * grid;
             } else
                 return "Unsupported note command: " + type;
         }
@@ -439,6 +615,10 @@ std::optional<juce::String> ReidomEngine::mutateNotes(const juce::String& type, 
 }
 
 std::optional<juce::String> ReidomEngine::mutateClips(const juce::String& type, const juce::var& payload) {
+    if (type == "clips.paste")
+        return pasteClips(payload);
+    if (type == "clips.insert_time")
+        return insertTrackTime(payload);
     if (type == "clips.create") {
         const auto trackId = stringProperty(payload, "track_id");
         if (findTrack(trackId) == nullptr)
@@ -495,8 +675,14 @@ std::optional<juce::String> ReidomEngine::mutateClips(const juce::String& type, 
         ids = project_.selectedClipIds;
     if (ids.empty())
         return "Command requires clip_ids or an active clip selection";
+    if (type == "clips.move")
+        return moveClips(payload, ids);
     const std::set<juce::String> selected(ids.begin(), ids.end());
     const auto delta = doubleProperty(payload, "delta_beats");
+    const auto isSelected = [&](const Clip& clip) { return selected.contains(clip.id); };
+    if (type == "clips.delete" &&
+        static_cast<std::size_t>(std::count_if(project_.clips.begin(), project_.clips.end(), isSelected)) != selected.size())
+        return "One or more clips no longer exist";
     if (type == "clips.duplicate") {
         const auto original = project_.clips;
         std::vector<juce::String> created;
@@ -574,18 +760,11 @@ std::optional<juce::String> ReidomEngine::mutateClips(const juce::String& type, 
         if (!selected.contains(clip.id))
             continue;
         matched = true;
-        if (type == "clips.move") {
-            clip.start = std::max(0.0, clip.start + delta);
-            for (auto& note : clip.notes)
-                note.start = std::max(0.0, note.start + delta);
-            const auto targetTrackId = stringProperty(payload, "target_track_id");
-            if (targetTrackId.isNotEmpty() && findTrack(targetTrackId) != nullptr)
-                clip.trackId = targetTrackId;
-        } else if (type == "clips.resize")
+        if (type == "clips.resize")
             clip.duration = std::max(0.03125, clip.duration + delta);
         else if (type == "clips.trim_start") {
             const auto oldEnd = clip.start + clip.duration;
-            clip.start = std::clamp(clip.start + delta, 0.0, oldEnd - 0.03125);
+            clip.start = std::clamp(clip.start + delta, 0.0, std::max(0.0, oldEnd - 0.03125));
             clip.duration = oldEnd - clip.start;
         }
         else

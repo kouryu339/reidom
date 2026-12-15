@@ -104,7 +104,7 @@ impl AppState {
             .runtime
             .as_ref()
             .ok_or_else(|| "AI runtime is not connected".to_string())?;
-        let conversation_id = runtime.spawn_conversation()?;
+        let conversation_id = runtime.spawn_conversation(self.current_project_id.as_deref().unwrap_or_default())?;
         self.current_conversation_id = Some(conversation_id.clone());
         Ok(conversation_id)
     }
@@ -158,7 +158,7 @@ impl AppState {
     pub fn replace_conversation(&mut self, snapshot: Option<Value>, archive_id: Option<String>) -> Result<String, String> {
         let project = self.current_project_id.clone().ok_or("请先打开作品")?;
         let old = self.current_conversation_id.clone();
-        let id = self.runtime.as_ref().ok_or("AI runtime is not connected")?.spawn_from_checkpoint(snapshot)?;
+        let id = self.runtime.as_ref().ok_or("AI runtime is not connected")?.spawn_from_checkpoint(&project, snapshot)?;
         if let Some(old) = old {
             if let Err(error) = self.invoke_runtime("conversation.close", json!({"conversation_id":old})) {
                 let _ = self.invoke_runtime("conversation.close", json!({"conversation_id":id}));

@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <iostream>
 #include <memory>
 #include <thread>
@@ -26,6 +27,15 @@ namespace reidom::engine {
 
 namespace {
 constexpr int kMaxRequestBytes = 16 * 1024 * 1024;
+
+bool matchesToken(const juce::String& expected, const juce::String& received) {
+    const auto size = expected.getNumBytesAsUTF8();
+    if (received.getNumBytesAsUTF8() != size) return false;
+    unsigned int difference = 0;
+    for (size_t i = 0; i < size; ++i)
+        difference |= static_cast<unsigned char>(expected.toRawUTF8()[i] ^ received.toRawUTF8()[i]);
+    return difference == 0;
+}
 }
 
 juce::String readRequest(juce::StreamingSocket& socket) {
@@ -60,6 +70,13 @@ bool writeResponse(juce::StreamingSocket& socket, const juce::String& response) 
 }
 
 int runServer(int port, uint32_t parentPid) {
+    const auto token = juce::SystemStats::getEnvironmentVariable("REIDOM_ENGINE_TOKEN", "");
+    const auto library = juce::SystemStats::getEnvironmentVariable("REIDOM_LIBRARY_DIR", "");
+    juce::InterProcessLock libraryWriter("reidom-library-" + juce::String(library.toLowerCase().hashCode64()));
+    if (library.isNotEmpty() && !libraryWriter.enter(0)) {
+        std::cerr << "Reidom project library is already open" << std::endl;
+        return 2;
+    }
     ReidomEngine engine;
     juce::StreamingSocket listener;
     if (!listener.createListener(port, "127.0.0.1")) {
@@ -86,7 +103,13 @@ int runServer(int port, uint32_t parentPid) {
 #else
     juce::ignoreUnused(parentPid);
 #endif
+    auto nextAudioCheck = std::chrono::steady_clock::now() + std::chrono::seconds(1);
     while (!engine.shouldStop() && !parentGone.load()) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= nextAudioCheck) {
+            engine.pollSystemAudioOutput();
+            nextAudioCheck = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+        }
         if (listener.waitUntilReady(true, 250) <= 0)
             continue;
         std::unique_ptr<juce::StreamingSocket> client(listener.waitForNextConnection());
@@ -94,10 +117,17 @@ int runServer(int port, uint32_t parentPid) {
             continue;
         juce::var request;
         const auto parseResult = juce::JSON::parse(readRequest(*client), request);
-        auto response = parseResult.wasOk()
+        const auto authorized = token.isEmpty() || matchesToken(token, stringProperty(request, "_token"));
+        auto response = !authorized
+            ? object({{"ok", false}, {"error", object({{"code", "unauthorized"}, {"message", "Desktop engine authentication required"}})}})
+            : parseResult.wasOk()
             ? engine.handle(request)
             : object({{"ok", false}, {"error", object({{"code", "invalid_json"}, {"message", parseResult.getErrorMessage()}})}});
-        if (parseResult.wasOk() && boolProperty(response, "ok") && stringProperty(request, "method") != "engine.health")
+        const auto method = stringProperty(request,"method");
+        if (method == "engine.health" && boolProperty(response,"ok"))
+            if (auto* health = property(response, "result").getDynamicObject())
+                health->setProperty("desktop_authenticated", token.isNotEmpty());
+        if (parseResult.wasOk() && boolProperty(response,"ok") && method != "engine.health" && method != "transport.state" && method != "audio.telemetry" && method != "notes.audition" && method != "instrument.audition" && !method.startsWith("practice.") && !method.startsWith("render.") && method != "project.render_wav" && !method.startsWith("agent.") && !method.startsWith("document."))
             engine.handle(object({{"method", "document.publish"}}));
         const auto encoded = juce::JSON::toString(response, true) + "\n";
         writeResponse(*client, encoded);

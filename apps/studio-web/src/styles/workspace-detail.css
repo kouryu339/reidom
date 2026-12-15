@@ -1,0 +1,8 @@
+.center-workspace.editor-open > .editor-panel,
+.center-workspace.effects-open > .track-effects-panel,
+.center-workspace.clip-properties-open > .bottom-dock {
+  flex: 0 0 clamp(148px, 43%, 400px);
+  min-height: 0;
+}
+
+.clip-properties-open .clip-inspector form input { min-width: 0; }

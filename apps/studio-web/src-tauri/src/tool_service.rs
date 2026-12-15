@@ -7,6 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use serde_json::{json, Value};
+use crate::commands::agents::DesktopCredentials;
 
 const DEFAULT_PORT: u16 = 50_120;
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(500);
@@ -17,10 +18,11 @@ pub struct ToolServiceState {
     engine_endpoint: String,
     port: u16,
     start_error: Option<String>,
+    credentials: DesktopCredentials,
 }
 
 impl ToolServiceState {
-    pub fn start(repo_root: &Path) -> Self {
+    pub fn start(repo_root: &Path, engine_endpoint: String, credentials: DesktopCredentials) -> Self {
         let port = env::var("REIDOM_MIDI_TOOL_PORT")
             .ok()
             .and_then(|value| value.parse().ok())
@@ -28,10 +30,10 @@ impl ToolServiceState {
         let mut state = Self {
             child: None,
             executable: resolve_executable(repo_root),
-            engine_endpoint: env::var("REIDOM_ENGINE_ENDPOINT")
-                .unwrap_or_else(|_| "127.0.0.1:47120".to_string()),
+            engine_endpoint,
             port,
             start_error: None,
+            credentials,
         };
         if let Err(error) = state.ensure_running() {
             state.start_error = Some(error);
@@ -40,13 +42,16 @@ impl ToolServiceState {
     }
 
     pub fn ensure_running(&mut self) -> Result<(), String> {
-        if self.is_listening() {
+        if self.owns_listener() {
             self.start_error = None;
             return Ok(());
         }
         if let Some(mut child) = self.child.take() {
             let _ = child.kill();
             let _ = child.wait();
+        }
+        if self.is_listening() {
+            return Err(format!("Reidom tool service port {} is already in use", self.port));
         }
         if !self.executable.is_file() {
             return Err(format!(
@@ -63,6 +68,8 @@ impl ToolServiceState {
         let child = command
             .env("REIDOM_MIDI_TOOL_PORT", self.port.to_string())
             .env("REIDOM_ENGINE_ENDPOINT", &self.engine_endpoint)
+            .env("REIDOM_ENGINE_TOKEN", &self.credentials.engine)
+            .env("REIDOM_ORBIT_TOKEN", &self.credentials.orbit)
             .env("REIDOM_PARENT_PID", std::process::id().to_string())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -87,7 +94,7 @@ impl ToolServiceState {
     }
 
     pub fn status(&mut self) -> Value {
-        let healthy = self.is_listening();
+        let healthy = self.owns_listener();
         json!({
             "healthy": healthy,
             "endpoint": self.address().to_string(),
@@ -100,7 +107,16 @@ impl ToolServiceState {
         TcpStream::connect_timeout(&self.address(), CONNECT_TIMEOUT).is_ok()
     }
 
-    fn address(&self) -> SocketAddr {
+    fn owns_listener(&mut self) -> bool {
+        self.child.as_mut().is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+            && self.is_listening()
+    }
+
+    pub(crate) fn executable(&self) -> &Path {
+        &self.executable
+    }
+
+    pub(crate) fn address(&self) -> SocketAddr {
         SocketAddr::from(([127, 0, 0, 1], self.port))
     }
 }

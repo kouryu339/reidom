@@ -1,21 +1,64 @@
-import "@agent-runtime/conversation-element";
 import { configureAssistant } from "./src/features/assistant/conversation.js";
+import { initDesktopChrome } from "./src/features/workspace/desktop-chrome.js";
+import { createDesktopClose } from "./src/features/workspace/desktop-close.js";
+import { createWorkspaceDock } from "./src/features/workspace/workspace-dock.js";
+import { locale, onLocaleChange, t } from "./src/shared/i18n.js";
+import { noteGridOptions, setNoteGridOptions } from "./src/shared/note-time.js";
+import { createOrbitView } from "./src/features/assistant/orbit-view.js";
+import { createMusicInput } from "./src/features/assistant/music-input.js";
+import { bindDetailsOverlay } from "./src/shared/anchored-overlay.js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ReidomRuntimeBridge, ReidomService } from "./service.js";
-import { countEnabledEffects, createTrackEffectsController } from "./src/features/effects/track-effects.js";
+import { createTrackMixPanel } from "./src/features/effects/track-mix-panel.js";
+import { countEnabledEffects } from "./src/features/effects/effect-catalog.js";
 import { createQuickActions } from "./src/features/workspace/quick-actions.js";
+import { createProjectReadout, transportFacts } from "./src/features/workspace/project-readout.js";
 import { createClipInspector } from "./src/features/clips/clip-inspector.js";
+import { pinnedClip, reconcileDetailTargets } from "./src/features/workspace/detail-targets.js";
 import { createDirtyState } from "./src/features/project/dirty-state.js";
-import { createDeviceSettingsController } from "./src/features/settings/device-settings.js";
+import { createProjectSaver } from "./src/features/project/project-saver.js";
+import { createSystemSettings } from "./src/features/settings/system-settings.js";
 import { createStatusCenter } from "./src/shared/ui-status.js";
 import { createArrangementController } from "./src/features/arrangement/arrangement-controller.js";
 import { createPianoRollController } from "./src/features/piano-roll/piano-roll-controller.js";
 import { createEditMode } from "./src/features/workspace/edit-mode.js";
+import { createQuickStart } from "./src/features/workspace/quick-start.js";
+import { bindMidiPicker, captureMidiTarget, isMidiTargetCurrent, readMidiSource } from "./src/features/project/midi-import.js";
+import { createDawproject } from "./src/features/project/dawproject-export.js";
+import { openScore } from "./src/features/project/score/dialog.js";
+import { createMetronome } from "./src/features/workspace/metronome.js";
+import { createScoreReader } from "./src/features/project/score/reader.js";
+import { readDawproject } from "./src/features/project/dawproject-import.js";
+import { clipToPluginNotes, openVst3Render } from "./src/features/audio/vst3-render.js";
+import { openCommandPalette, workspaceCommands } from "./src/features/workspace/command-palette.js";
 import { requestNewProject } from "./src/features/project/new-project-dialog.js";
 import { createProjectLibrary } from "./src/features/project/project-library.js";
 import { requestNewTrack } from "./src/features/project/new-track-dialog.js";
-import { confirmAction, requestName } from "./src/shared/dialogs.js";
+import { requestTrackSound } from "./src/features/audio/sound-picker.js";
+import { isDrumTrack, trackInstrumentId } from "./src/features/audio/instrument-catalog.js";
+import { createNoteClipboard } from "./src/features/piano-roll/note-clipboard.js";
+import {readPhrase} from "./src/shared/note-transfer.js";
+import { confirmAction } from "./src/shared/dialogs.js";
+import { createAuxiliaryViews } from "./src/features/workspace/auxiliary-views.js";
+import { createSongStructure } from "./src/features/arrangement/song-structure.js";
+import { createAudioFeedback } from "./src/features/audio/audio-feedback.js";
+import { createWavExporter } from "./src/features/audio/wav-export.js";
+import { createMasterOutput } from "./src/features/audio/master-output.js";
+import { transportIntent } from "./src/features/audio/transport-intent.js";
+import { openEditorReference, recentEdits } from "./src/features/workspace/editor-reference.js";
+import { openAgentConnection } from "./src/features/project/agent-connection.js";
+import { createCommandQueue, acceptsSnapshot } from "./src/shared/command-queue.js";
+import { projectTimeline } from "./src/shared/musical-time.js";
+import { markerAtDirection } from "./src/features/arrangement/structure-model.js";
+import { createClipClipboard } from "./src/features/arrangement/clip-clipboard.js";
+import { createEditorShortcuts } from "./src/features/workspace/editor-shortcuts.js";
+import { createPianoRollPanel } from "./src/features/piano-roll/piano-roll-panel.js";
+import { createNoteWritingPreferences } from "./src/features/piano-roll/note-writing.js";
+import { openChordVariationDialog } from "./src/features/piano-roll/chord-variation-dialog.js";
+import { openNoteProperties } from "./src/features/piano-roll/note-properties-dialog.js";
+import { createDrumStepPanel } from "./src/features/piano-roll/drum-step-panel.js";
+import { resolveEditCommand } from "./src/features/workspace/edit-actions.js";
 
 let assistantConversation = null;
 
@@ -74,12 +117,15 @@ const state = {
   snapshotBundle: null,
   project: emptyProject(),
   selection: emptySelection(),
-  commandLog: null,
   trackControls: {},
   activeTrackId: null,
   editorOpen: false,
+  editorClipId: null,
   detailPanel: null,
-  view: { zoomX: 1, scrollBeat: 0, pitchTop: 84, visiblePitches: 33 },
+  inspectorClipId: null,
+  effectsTrackId: null,
+  effectsPanelSequence: 0,
+  view: { zoomX: 1, scrollBeat: 0, pitchTop: 76, visiblePitches: 33 },
   arrangementScrollLeft: 0,
   arrangementPixelsPerBeat: 32,
   noteHitRegions: [],
@@ -102,9 +148,7 @@ const state = {
 const el = {
   appShell: document.querySelector("#app-shell"),
   toggleBrowser: document.querySelector("#toggle-browser"),
-  toggleCopilot: document.querySelector("#toggle-copilot"),
   centerWorkspace: document.querySelector("#center-workspace"),
-  dropZone: document.querySelector("#drop-zone"),
   fileInput: document.querySelector("#midi-file"),
   projectFileInput: document.querySelector("#project-file"),
   importMidiButton: document.querySelector("#import-midi"),
@@ -123,7 +167,6 @@ const el = {
   arrangementGrid: document.querySelector("#arrangement-grid"),
   timelineViewport: document.querySelector("#timeline-viewport"),
   barScale: document.querySelector("#bar-scale"),
-  activeTrackLabel: document.querySelector("#active-track-label"),
   canvas: document.querySelector("#piano-roll"),
   hostPill: document.querySelector("#host-pill"),
   aiContext: document.querySelector("#ai-context"),
@@ -135,19 +178,18 @@ const el = {
   exportMidi: document.querySelector("#export-midi"),
   exportWav: document.querySelector("#export-wav"),
   gridSelect: document.querySelector("#grid-select"),
+  rollGrid: document.querySelector("#roll-grid-select"),
   selectionSummary: document.querySelector("#selection-summary"),
   selectionDetails: document.querySelector("#selection-details"),
   conversation: document.querySelector("#conversation"),
-  commandLog: document.querySelector("#command-log"),
   eventList: document.querySelector("#event-list"),
   inspectorRack: document.querySelector("#inspector-rack"),
   globalTracks: document.querySelector("#global-tracks"),
   controllerLanes: document.querySelector("#controller-lanes"),
   routeProperties: document.querySelector("#route-properties"),
-  closeEditor: document.querySelector("#close-editor"),
   setLoopRange: document.querySelector("#set-loop-range"),
-  openDeviceSettings: document.querySelector("#open-device-settings"),
-  deviceSettingsDialog: document.querySelector("#device-settings-dialog"),
+  openSettings: document.querySelector("#system-settings"),
+  settingsDialog: document.querySelector("#system-settings-dialog"),
   globalStatus: document.querySelector("#global-status"),
   clipInspector: document.querySelector("#clip-inspector"),
   contextBar: document.querySelector("#context-bar"),
@@ -158,32 +200,77 @@ const el = {
 let projectRefreshTimer = null;
 let autosaveTimer = null;
 let transportPollInFlight = false;
+let observedAudioInterruption = 0;
 let conversationConnectInFlight = null;
 const statusCenter = createStatusCenter(el.globalStatus);
+const orbitView = createOrbitView(el.conversation);
+const workspaceDock = createWorkspaceDock({ shell: el.appShell, rail: document.querySelector("#workspace-rail") });
+workspaceDock.register("assistant", {
+  panel: document.querySelector("#copilot-pane"), label: "assistant",
+  triggers: [document.querySelector("#dock-assistant")],
+});
+workspaceDock.open("assistant");
+const musicInput = createMusicInput({
+  conversation: orbitView, getProject: () => state.project, getPlayhead: transportPositionBeats,
+  getRange: () => state.selection?.range,
+  reveal: () => workspaceDock.open("assistant"),
+  report: message => statusCenter.error(message),
+});
+document.querySelector("#view-practice").onclick = event => {
+  event.currentTarget.closest("details").open = false;
+  musicInput.openDraft(event.currentTarget);
+};
 const dirtyState = createDirtyState({
   appName: "Reidom Studio",
   onChange: (dirty) => el.saveProject?.classList.toggle("dirty", dirty),
 });
-let deviceSettings = null;
+let systemSettings = null;
 const editMode = createEditMode({ state, service: () => state.service,
-  refresh: () => refreshHostContext(), report: (message) => statusCenter.error(message) });
+  applySnapshot: bundle => {
+    const snapshot = bundle?.ui_snapshot;
+    if (!acceptsSnapshot(state.project, snapshot?.project)) throw new Error("工程状态已改变");
+    state.snapshotBundle = bundle;
+    setProjectState(snapshot.project, snapshot.selection);
+    render();
+  },
+  report: (message) => statusCenter.error(message),
+  beforeChange: async()=>{
+    if (state.projectSwitching) throw new Error("正在切换项目");
+    cancelPianoRollInteraction();
+    arrangement.cancelDrag();
+    await commandQueue.idle();
+  } });
 const projectLibrary = createProjectLibrary({
+  root: document.querySelector("#project-dock"),
   service: () => state.service, current: () => state.project,
   open: openLibraryProject, create: createNewProject, save: saveLocalProject,
   importFile: () => el.projectFileInput.click(),
 });
-const exportProjectButton = document.createElement("button");
-exportProjectButton.type = "button";
-exportProjectButton.textContent = "导出工程文件";
-exportProjectButton.addEventListener("click", exportProjectFile);
-document.querySelector(".project-menu-body").append(exportProjectButton);
-el.openProject.textContent = "导入工程文件";
+const projectSaver = createProjectSaver({
+  getProject: () => state.project,
+  write: options => state.service.writeAutosave(options),
+  onStatus: status => {
+    if (status === "saved") dirtyState.markSaved();
+    projectLibrary.status(status, status === "saveError");
+  },
+});
+workspaceDock.register("library", {
+  panel: document.querySelector("#project-dock"), label: "projectLibrary",
+  triggers: [document.querySelector("#dock-library"), projectLibrary.trigger],
+  onShow: projectLibrary.show,
+});
+const quickStart = createQuickStart({
+  root: document.querySelector("#song-empty"), getProject: () => state.project,
+  enterManual: () => editMode.setManual(true), addTrack, importMidi,
+  create: createNewProject, openRecent: () => workspaceDock.open("library"),
+});
+document.querySelector("#export-project-file").addEventListener("click", exportProjectFile);
 const clipInspector = createClipInspector({
   root: el.clipInspector,
   getProject: () => state.project,
-  getSelection: () => state.selection,
+  getTarget: () => state.detailPanel === "clip" ? pinnedClip(state.project, state.inspectorClipId) : null,
+  canEdit: () => canEdit(),
   executeCommand: (type, payload) => executeProjectCommand(type, payload, { quiet: true }),
-  getPlayheadBeat: transportPositionBeats,
 });
 const quickActions = createQuickActions({
   root: el.contextBar,
@@ -192,40 +279,234 @@ const quickActions = createQuickActions({
   getActiveTrack: currentTrack,
   onAction: handleQuickAction,
 });
-const trackEffects = createTrackEffectsController({
+const trackEffects = createTrackMixPanel({
   root: el.trackEffectsPanel,
-  getTrack: currentTrack,
-  executeCommand: (type, payload) => executeProjectCommand(type, payload, { quiet: true }),
-  updateRoute: updateRouteState,
-  resolveInstrumentRole: instrumentRole,
-  onClose: () => setDetailPanel(null),
+  getTarget: trackMixTarget,
+  execute: (type, payload, options) => executeProjectCommand(type, payload, { quiet: true, ...options }),
+  getAutomationBeat: () => snapBeat(transportPositionBeats()),
+  getProjectEndBeat: projectEndBeat,
+  canEdit: () => canEdit(),
+  chooseSound: changeTrackSound,
+  chooseVst3: bundle => state.service.chooseVst3(bundle),
+  applyVst3: applyTrackVst3,
+  openMaster: () => masterOutput.open(),
+  canReturnToNotes: trackId => editorClip()?.track_id === trackId,
+  returnToNotes: () => {
+    const clip = editorClip();
+    if (!clip || clip.track_id !== state.effectsTrackId) return;
+    setDetailPanel("editor");
+    el.canvas.focus({ preventScroll: true });
+  },
+  onClose: closeDetailPanel,
 });
 
+const songStructure = createSongStructure({
+  getProject:()=>state.project, execute:(type,payload,options)=>executeProjectCommand(type,payload,{...options,throwOnError:true}),
+  report:message=>statusCenter.error(message), notify:message=>statusCenter.success(message),
+  getBeat:transportPositionBeats, reveal:beat=>arrangement.revealBeat(beat),
+});
+const commandQueue = createCommandQueue(()=>[state.project.project_id,state.project.editing?.edit_epoch]);
+const canEdit = () => editMode.writable() && !state.projectSwitching;
+const chooseMidi = bindMidiPicker({
+  input: el.fileInput,
+  getTarget: () => canEdit() ? captureMidiTarget(state.project, snapBeat(transportPositionBeats())) : null,
+  onAppend: importMidi,
+  onOpen: openMidiProject,
+});
+const noteClipboard = createNoteClipboard({
+  getProject:() => state.project, getClipId:() => state.editorClipId,
+  selectedIds:selectedNoteIds, getCursorBeat:() => snapBeat(transportPositionBeats(), state.editorOpen ? rollGridStep() : undefined),
+  execute:executeProjectCommand, manual:canEdit,
+  report:message => statusCenter.error(message),
+  notify:message => statusCenter.success(message),
+});
+const clipClipboard = createClipClipboard({
+  getProject: () => state.project,
+  getTarget: () => ({ trackId: state.activeTrackId, beat: snapBeat(transportPositionBeats()) }),
+  getSelection: selectedClipIds,
+  confirmOverwrite: () => confirmAction(
+    "只会替换被完整覆盖的片段。遇到部分重叠会取消整次操作；可通过撤销恢复。",
+    "覆盖粘贴", "覆盖"),
+  execute: executeProjectCommand,
+  manual: canEdit,
+  report: message => statusCenter.error(message),
+  notify: message => statusCenter.success(message),
+});
+const shortcuts = createEditorShortcuts({
+  editorOpen: () => state.editorOpen,
+  manual: canEdit,
+  actions: {
+    save: saveProjectFile, open: () => !state.service?.host && workspaceDock.open("library"),
+    newProject: () => !state.service?.host && createNewProject(),
+    commands: () => !state.service?.host && showWorkspaceCommands(),
+    undo: undoProject, redo: redoProject,
+    play: () => runTransportAction("play"), rewind: () => runTransportAction("rewind"),
+    panic: () => runTransportAction("panic"),
+    help: () => openEditorReference({kind:"shortcuts",returnFocus:document.activeElement}),
+    marker: jumpToMarker, cancel: cancelWorkspaceSelection,
+    selectAll: (_, scope) => scope === "notes" ? selectAllNotes() : executeProjectCommand(
+      "selection.set", { note_ids: [], clip_ids: state.project.clips.map(clip => clip.clip_id) }, { quiet: true },
+    ),
+    clipboard: (operation, scope, data) => {
+      try {
+        const phrase=operation==="paste" && data ? readPhrase(data.getData("text/plain")) : null;
+        if (scope==="notes") {
+          if (operation==="paste" && data && !phrase) return statusCenter.info("请先复制音符");
+          return noteClipboard(operation,operation==="paste" ? phrase : data);
+        }
+        if (!phrase) {
+          if (data && operation!=="paste") data.setData("text/plain","Reidom clips");
+          if (operation==="paste" && data && data.getData("text/plain")!=="Reidom clips") return;
+          return clipClipboard.run(operation);
+        }
+        if (!canEdit()) return;
+        const project=state.project, track=state.activeTrackId, beat=snapBeat(transportPositionBeats());
+        const target=project.clips.find(c=>c.track_id===track && beat>=c.start_beats && beat<c.start_beats+c.duration_beats);
+        const notes=phrase.map(({offset_beats,...n})=>({...n,start_beats:beat+offset_beats}));
+        const end=Math.max(...notes.map(n=>n.start_beats+n.duration_beats));
+        if (!track || (target && end>target.start_beats+target.duration_beats+1e-8) ||
+            (!target && project.clips.some(c=>c.track_id===track && c.start_beats>=beat && c.start_beats<end)))
+          return statusCenter.error("请先选择有足够空间的目标轨道或片段");
+        const payload=target ? {clip_id:target.clip_id,notes} : {clips:[{track_id:track,name:"MIDI",start_beats:beat,duration_beats:end-beat,notes}]};
+        return executeProjectCommand(target ? "notes.paste" : "clips.paste",()=>{
+          if (state.project.revision!==project.revision) throw Error("工程已变化，请重新粘贴");
+          return payload;
+        });
+      } catch(error) {statusCenter.error(error.message);}
+    },
+    edit: runEditAction,
+    loop: () => selectedClipIds().length && setLoopFromSelection(),
+  },
+});
+const masterOutput = createMasterOutput({getProject:()=>state.project,execute:executeProjectCommand,canEdit});
+const audioFeedback = createAudioFeedback({ getService:()=>state.service, getProject:()=>state.project,
+  onProjectClock(clock) {
+    projectLibrary.observe(clock.library_generation);
+    if (!state.projectSwitching && clock.project_id === state.project.project_id &&
+        clock.edit_epoch >= (state.project.editing?.edit_epoch ?? 0) &&
+        (clock.revision > state.project.revision || clock.edit_epoch > (state.project.editing?.edit_epoch ?? 0)))
+      scheduleProjectRefresh();
+  },
+  onVst3Status(updates) {
+    let changed=false;
+    for (const {track_id,status,instrument} of updates) {
+      const track=state.project.tracks.find(track=>track.track_id===track_id);
+      const slot=track?.[instrument ? "vst3_instrument" : "vst3"];
+      if (!slot || slot.id!==status.id) continue;
+      if (slot.active!==status.active || slot.has_editor!==status.has_editor ||
+          Boolean(slot.dropouts)!==Boolean(status.dropouts)) {
+        Object.assign(slot,{active:status.active,has_editor:status.has_editor,dropouts:status.dropouts});
+        changed=true;
+      }
+    }
+    if (changed && state.detailPanel==="effects") trackEffects.render();
+  },
+});
+const wavExporter = createWavExporter({ getService:()=>state.service, getProject:()=>state.project, success:message=>statusCenter.success(message), failure:error=>showProjectError("音频导出失败",error) });
+const noteWriting = createNoteWritingPreferences();
+let seekPreview;
+const playheadDrag = {
+  preview(beat,gesture) {
+    if (!validSeek(gesture)) return;
+    seekPreview = { beat,gesture };
+    renderTransportPosition();
+  },
+  cancel(gesture) {
+    if (seekPreview?.gesture !== gesture) return;
+    seekPreview = undefined;
+    renderTransportPosition();
+  },
+  async commit(beat,gesture) {
+    try {
+      if (validSeek(gesture)) await executeProjectCommand("transport.set_state", () => {
+        if (!validSeek(gesture)) throw new Error("播放目标已变化");
+        return { position_beats:beat };
+      }, { quiet:true });
+    } finally {
+      playheadDrag.cancel(gesture);
+    }
+  },
+};
+function validSeek({projectId,clipId}) {
+  return state.project.project_id === projectId && (!clipId || (state.editorOpen && editorClip()?.clip_id===clipId));
+}
+function displayedSeek() {
+  return seekPreview && validSeek(seekPreview.gesture) ? seekPreview.beat : undefined;
+}
 const pianoRoll = createPianoRollController({
   state,
-  elements: { canvas: el.canvas, gridSelect: el.gridSelect },
+  elements: { canvas: el.canvas, playhead:document.querySelector("#roll-playhead") },
+  grid: rollGridStep,
+  timeline: {
+    read: () => arrangement.viewport(),
+    pan: beat => arrangement.panTo(beat),
+    zoom: (factor, x) => arrangement.zoomAt(factor, x),
+  },
   executeCommand: executeProjectCommand,
-  getProjectNotes: projectNotes,
+  getClip: editorClip,
+  noteWriting,
+  canEdit,
   getProjectEndBeat: projectEndBeat,
-  getSelectedNoteIds: selectedNoteIds,
-  getCurrentTrack: currentTrack,
-  helpers: { clamp, formatBeat, noteName, roundRect, snapBeat, trackColor },
+  getTransportBeat: () => displayedSeek() ?? transportPositionBeats(),
+  playheadDrag,
+  getSelectedNoteIds: editorSelectedNoteIds,
+  audition: (trackId,pitch,velocity) => { void state.service?.audition(trackId,pitch,velocity).catch(error=>statusCenter.error(`试听失败：${error.message}`)); },
+  helpers: { clamp, noteName, roundRect, trackColor },
 });
 const {
   render: renderPianoRoll,
-  runViewAction,
-  handleWheel: handlePianoRollWheel,
-  handlePointerDown: handlePianoRollPointerDown,
-  handlePointerMove: handlePianoRollPointerMove,
-  handlePointerUp: handlePianoRollPointerUp,
-  handleClickFallback: handlePianoRollClickFallback,
-  addNote: addNoteFromCanvas,
   cancelInteraction: cancelPianoRollInteraction,
   selectAllNotes,
-  ensureTrackPitchesVisible,
+  focusClipPitches,
   clampViewToProject,
 } = pianoRoll;
+const drumSteps = createDrumStepPanel({
+  root: el.canvas.closest(".editor-panel"),
+  getContext() {
+    const clip = state.editorOpen ? editorClip() : null;
+    const track = state.project.tracks.find(item => item.track_id === clip?.track_id);
+    return {
+      key: JSON.stringify([state.project.project_id, state.project.editing?.edit_epoch, clip?.clip_id, trackInstrumentId(track)]),
+      clip, track, drum:isDrumTrack(track), manual:canEdit(),
+      bar:currentBeatsPerBar(clip?.start_beats), revision:state.project.revision,
+      clock:state.project.time_signatures?.length>1 ? projectTimeline(state.project) : null,
+    };
+  },
+  execute: executeProjectCommand, redrawRoll: renderPianoRoll,
+  audition: (trackId,pitch) => state.service.audition(trackId,pitch),
+});
+const pianoRollPanel = createPianoRollPanel({
+  getContext:noteEditContext, execute:executeProjectCommand,
+  panel: el.canvas.closest(".editor-panel"), controller: pianoRoll, currentClip: editorClip,
+  trackFor: trackId => state.project.tracks.find(track => track.track_id === trackId),
+  noteWriting,
+  action: action => runEditAction(action, "notes"), clipboard: noteClipboard, canEdit,
+  selectedNotes: editorSelectedNotes,
+  getTimeline: () => projectTimeline(state.project),
+  canVaryChord: () => editorSelectedNoteIds().length >= 2 &&
+    !isDrumTrack(state.project.tracks.find(track => track.track_id === editorClip()?.track_id)),
+  canEditNote: () => editorSelectedNoteIds().length === 1,
+  editNote: returnFocus => openNoteProperties({
+    getContext: noteEditContext, execute:executeProjectCommand, noteName, returnFocus,
+  }),
+  varyChord: returnFocus => openChordVariationDialog({
+    getContext: noteEditContext,
+    execute: executeProjectCommand, noteName, returnFocus,
+    onApplied: () => statusCenter.success("和弦变奏已应用"),
+  }),
+  clearSelection: () => {
+    cancelPianoRollInteraction();
+    return executeProjectCommand("selection.set", { note_ids: [] }, { quiet: true });
+  },
+  close: closeDetailPanel, report: message => statusCenter.error(message),
+});
 
+const renderProjectReadout = createProjectReadout(document.querySelector("#project-readout"), action => {
+  if (action.type === "track") openTrackEffects(action.id);
+  else openClipEditor(pinnedClip(state.project,action.id),true);
+});
+const playheadBpm = document.querySelector("#playhead-bpm");
+const playheadMeter = document.querySelector("#playhead-meter");
 const arrangement = createArrangementController({
   state,
   elements: {
@@ -233,111 +514,165 @@ const arrangement = createArrangementController({
     timelineViewport: el.timelineViewport,
     barScale: el.barScale,
   },
-  editorModel: EDITOR_MODEL,
+  clipClipboard,
   executeCommand: executeProjectCommand,
+  canEdit,
   getProjectEndBeat: projectEndBeat,
   getSelectedClipIds: selectedClipIds,
   getSelectedTrackIds: selectedTrackIds,
   getTransportBeat: transportPositionBeats,
-  beatToPosition: beatToTransportPosition,
   getBeatsPerBar: currentBeatsPerBar,
-  renderTransport,
-  renderApp: render,
-  setDetailPanel,
-  ensureTrackPitchesVisible,
+  openEditor: openClipEditor,
   toggleTrackControl,
   openTrackEffects,
+  openClipProperties,
   countEnabledEffects,
-  trackControlButton,
-  routeControlValue,
-  roleLabel,
   addTrack,
+  referenceMusic: musicInput.reference,
   reportError: message => statusCenter.error(message),
-  helpers: { clamp, escapeHtml, snapBeat },
+  onTimelineChange: (width,scroll,ppb) => songStructure.renderTimeline(width,scroll,ppb),
+  onReferenceChange: refreshProjectReadout,
+  playheadDrag,
+  helpers: { clamp, escapeHtml, snapBeat, trackColor },
 });
 const {
   render: renderArrangement,
   syncSelectionVisuals,
   selectTrack: selectArrangementTrack,
-  syncScroll: syncArrangementScroll,
-  handleWheel: handleArrangementWheel,
-  handleRulerClick: handleTimelineRulerClick,
-  handleClipPointerMove,
-  handleClipPointerUp,
-  handleRangePointerMove,
-  handleRangePointerUp,
 } = arrangement;
 
-boot();
+const auxiliaryViews = createAuxiliaryViews({
+  state, elements:el, model:EDITOR_MODEL,
+  helpers:{clamp,escapeHtml,formatBeat,gridLabel,noteName,trackColor},
+  actions:{selectArrangementTrack,executeProjectCommand,toggleTrackControl,updateRouteState,instrumentRole},
+  getters:{currentTempo,currentTimeSignature,currentTrack,selectedTrackIds,selectedNoteIds,selectedProjectClips,projectNotes,clipNoteCount,routeSummary,trackControlButton},
+});
+
+const syncMetronome=createMetronome(document.querySelector('[data-transport="metronome"]'));
+let readingContext;
+const scoreReader=createScoreReader({
+  onViewChange:reading=>{
+    if (reading) {
+      readingContext = {
+        project: state.project.project_id, clip: state.editorOpen ? state.editorClipId : null,
+        top: el.arrangementGrid.scrollTop, left: el.arrangementGrid.scrollLeft,
+      };
+      if (state.detailPanel) setDetailPanel(null);
+    }
+    editMode.setReading(reading);
+    shortcuts.setSurface(reading?"score":"arrangement");
+  },
+  seek:beat=>playheadDrag.commit(beat,{projectId:state.project.project_id}),
+  exportPDF:exportScoreFile,
+  restore:()=>{
+    const previous = readingContext;
+    readingContext = null;
+    if (previous?.project === state.project.project_id) {
+      state.arrangementScrollLeft = previous.left;
+      if (previous.clip && previous.clip === editorClip()?.clip_id) setDetailPanel("editor");
+    }
+    renderArrangement();
+    if (previous?.project === state.project.project_id) el.arrangementGrid.scrollTop = previous.top;
+  },
+});
+boot().catch(error=>statusCenter.error(String(error)));
 
 async function boot() {
   state.service = new ReidomService();
   await state.service.hydrate();
-  deviceSettings = createDeviceSettingsController({
-    dialog: el.deviceSettingsDialog,
-    service: state.service,
-    status: statusCenter,
+  systemSettings = createSystemSettings({
+    dialog:el.settingsDialog,service:state.service,invoke,
+    onProvidersSaved:() => void orbitView.refreshProviders(),
   });
   state.runtime = new ReidomRuntimeBridge();
-  state.runtimeStatus = await state.runtime.hydrate({
-    onStatus: (status) => {
-      state.runtimeStatus = status;
-      updateHostPill();
-      if (status.healthy) void connectConversation();
-    },
-    onDiagnostic: (payload) => {
-      console.warn("AI runtime diagnostic", payload);
-    },
-  });
-  configureConversation();
+  if (!state.service.host) configureConversation();
+  else {
+    workspaceDock.close();
+    const caps=state.service.host.capabilities;
+    document.documentElement.dataset.studioHost=caps.write?"editor":"viewer";
+    document.documentElement.toggleAttribute("data-no-audio",!caps.audio);
+    document.documentElement.toggleAttribute("data-fixed-mode",caps.mode===false);
+    document.documentElement.toggleAttribute("data-no-save",caps.save===false);
+    projectLibrary.trigger.disabled=true;
+  }
   wireEvents();
   render();
-  const restored = await state.service.restoreAutosave().catch(() => null);
-  if (restored) {
-    setProjectState(restored.project, restored.selection);
-    render();
-    dirtyState.markDirty();
-    statusCenter.info("已恢复上次自动保存的工程");
-  } else {
-    await refreshHostContext();
-  }
-  window.setInterval(refreshTransportPosition, 80);
   if (state.service.isNative) {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     const windowHandle = getCurrentWindow();
-    let allowClose = false, closing = false;
-    await windowHandle.onCloseRequested(async event => {
-      if (allowClose) return;
-      event.preventDefault();
-      if (closing) return;
-      closing = true;
-      try {
-        await saveLocalProject();
-        allowClose = true;
-        await windowHandle.destroy();
-      } catch (error) {
-        const discard = await confirmAction(`保存失败：${error.message}。取消后可以重试保存，或放弃本次未保存修改并退出。`, "无法保存作品", "仍然退出");
-        if (discard) { allowClose = true; await windowHandle.destroy(); }
-      } finally { closing = false; }
-    });
+    await windowHandle.onCloseRequested(createDesktopClose({
+      blocked: () => state.projectSwitching || editMode.switching,
+      setClosing: closing => { state.projectSwitching = closing; },
+      drainEdits: commandQueue.idle,
+      isRecording: () => state.project.transport?.recording,
+      saveProject: saveLocalProject,
+      destroy: () => windowHandle.destroy(),
+      confirmDiscard: error => confirmAction(
+        `${t("closeSaveFailed")} ${error?.message || String(error)}`,
+        t("closeSaveFailedTitle"), t("closeWithoutSave"),
+      ),
+      notify: {
+        busy: key => statusCenter.busy(t(key)),
+        info: key => statusCenter.info(t(key), 6500),
+        error: (key, error) => statusCenter.error(`${t(key)} ${error?.message || String(error)}`),
+        clear: statusCenter.clear,
+      },
+    }));
+    initDesktopChrome({win:windowHandle, report:message => statusCenter.error(message)});
+  } else initDesktopChrome({});
+  const initialProject = state.project;
+  const restored = await state.service.restoreAutosave().catch(() => null);
+  if (initialProject === state.project && !state.projectSwitching) {
+    if (restored) {
+      setProjectState(restored.project, restored.selection);
+      render();
+      dirtyState.markDirty();
+      statusCenter.info("已恢复上次自动保存的工程");
+    } else {
+      await refreshHostContext();
+    }
   }
-  if (state.runtimeStatus?.healthy) void connectConversation();
+  window.setInterval(refreshTransportPosition, 80);
+  state.service.host?.subscribe(async()=>{
+    await commandQueue.idle();
+    const {snapshot_bundle:bundle}=await state.service.context();
+    const ui=bundle.ui_snapshot;
+    if (!acceptsSnapshot(state.project,ui.project)) return;
+    state.snapshotBundle=bundle;
+    setProjectState(ui.project,ui.selection);
+    render();
+  },error=>statusCenter.error(String(error)));
+  onLocaleChange(() => { editMode.render(); projectLibrary.render(); quickStart.render(); renderTransport(); refreshProjectReadout(); renderArrangement(); pianoRollPanel.render(); updateHostPill(); });
+  try {
+    state.runtimeStatus = await state.runtime.hydrate({
+      onStatus: (status) => {
+        state.runtimeStatus=status;updateHostPill();
+        if(status.healthy)void connectConversation();
+      },
+      onDiagnostic: (payload) => console.warn("AI runtime diagnostic",payload),
+    });
+    if(state.runtimeStatus?.healthy)void connectConversation();
+  } catch(error) {
+    console.warn("AI unavailable; DAW remains usable",error);
+    statusCenter.info("AI 暂未连接，可继续手动编辑");
+  }
 }
 
 function configureConversation() {
   if (!el.conversation) return;
   assistantConversation = configureAssistant({
-    conversation: el.conversation, invoke, listen,
+    conversation: orbitView, invoke, listen,
+    drawDraft: musicInput.openDraft,
     getProjectId: () => state.project.project_id,
+    prepareMusic: musicInput.prepareSend,
     onStateChange: scheduleProjectRefresh,
     onError: (message) => { console.warn("Orbit conversation", message); statusCenter.error(message); },
   });
 }
 
 async function connectConversation() {
-  if (!el.conversation || conversationConnectInFlight) return conversationConnectInFlight;
-  conversationConnectInFlight = invoke("ai_prepare_conversation", { projectId: state.project.project_id })
-    .then(({ conversation_id }) => el.conversation.openConversation(conversation_id))
+  if (!assistantConversation || conversationConnectInFlight) return conversationConnectInFlight;
+  conversationConnectInFlight = assistantConversation.openProject()
     .catch((error) => console.warn("Orbit conversation connection failed", error))
     .finally(() => {
       conversationConnectInFlight = null;
@@ -346,60 +681,44 @@ async function connectConversation() {
 }
 
 function wireEvents() {
-  let startingManual = false;
-  const startManual = async (operation) => {
-    if (startingManual) return;
-    startingManual = true;
-    const buttons = document.querySelectorAll(".song-empty-actions button");
-    buttons.forEach(button => button.disabled = true);
-    try {
-      if (state.project?.editing?.mode !== "manual") {
-        await state.service.setEditMode("manual");
-        await refreshHostContext();
-      }
-      await operation();
-    } catch (error) { showProjectError("无法开始编辑", error); }
-    finally { startingManual = false; buttons.forEach(button => button.disabled = false); }
-  };
-  document.querySelector("#empty-add-track").addEventListener("click", () => startManual(async () => {
-    await addTrack();
-  }));
-  const emptyMidiFile = document.querySelector("#empty-midi-file");
-  document.querySelector("#empty-import-midi").addEventListener("click", () => emptyMidiFile.click());
-  emptyMidiFile.addEventListener("change", () => {
-    const file = emptyMidiFile.files[0];
-    emptyMidiFile.value = "";
-    if (file) void startManual(() => importMidi(file));
+  const menuTrigger = id => document.querySelector(`#${id} > summary`);
+  document.querySelector("#command-palette").addEventListener("click", () => showWorkspaceCommands(menuTrigger("edit-menu")));
+  document.querySelectorAll("[data-menu-command]").forEach(button =>
+    button.addEventListener("click", () => el[button.dataset.menuCommand].click()));
+  for (const [id, menu] of [["open-recent-projects", "project-menu"], ["view-library", "view-menu"]]) {
+    document.getElementById(id).addEventListener("click", () =>
+      workspaceDock.open("library", menuTrigger(menu)));
+  }
+  document.querySelector("#view-master").addEventListener("click", () => {
+    // Let the source menu close before opening the master-output popover.
+    queueMicrotask(() => masterOutput.open());
   });
   el.toggleBrowser?.addEventListener("click", () => {
     const collapsed = el.appShell?.classList.toggle("browser-collapsed");
     el.toggleBrowser.setAttribute("aria-pressed", String(Boolean(collapsed)));
-    window.setTimeout(renderPianoRoll, 220);
   });
-  el.toggleCopilot?.addEventListener("click", () => {
-    const collapsed = el.appShell?.classList.toggle("copilot-collapsed");
-    el.toggleCopilot.setAttribute("aria-pressed", String(Boolean(collapsed)));
-    window.setTimeout(renderPianoRoll, 220);
+  document.querySelector("#roll-open-sound")?.addEventListener("click", () => {
+    const clip = editorClip();
+    if (clip) openTrackEffects(clip.track_id);
   });
-  el.closeEditor?.addEventListener("click", () => setDetailPanel(null));
-  el.closeClipProperties?.addEventListener("click", () => setDetailPanel(null));
+  el.closeClipProperties?.addEventListener("click", closeDetailPanel);
 
-  el.fileInput.addEventListener("change", async (event) => {
-    const [file] = event.target.files || [];
-    if (file) await importMidi(file);
-  });
-  el.importMidiButton?.addEventListener("click", () => el.fileInput.click());
+  el.importMidiButton?.addEventListener("click", () => chooseMidi("append"));
+  document.querySelector("#open-midi-project")?.addEventListener("click", () => chooseMidi("open"));
   el.projectFileInput?.addEventListener("change", async (event) => {
     const [file] = event.target.files || [];
     if (file) await openProjectFile(file);
     event.target.value = "";
   });
-  el.newProject?.addEventListener("click", createNewProject);
+  el.newProject?.addEventListener("click", () => {
+    menuTrigger("project-menu").focus({preventScroll:true});
+    void createNewProject();
+  });
   document.addEventListener("click", (event) => {
-    if (!selectedNoteIds().length) return;
+    if (!selectedNoteIds().length || event.target.closest?.(".score-switch, #score-reader")) return;
     // Editing tools must retain their target; other surfaces dismiss note selection.
     const preservesSelection = event.composedPath().some((node) => node instanceof Element &&
-      node.matches("#piano-roll, .clip, .editor-tools, .context-actions, [data-edit], [data-quick-action], #clip-inspector, dialog"));
+      node.matches("#piano-roll, .clip-lane, .editor-tools, .editor-actions, .roll-tool-menu, .context-actions, .arrangement-context-menu, [data-edit], [data-quick-action], #clip-inspector, #command-palette, dialog"));
     if (preservesSelection) return;
     cancelPianoRollInteraction();
     void executeProjectCommand("selection.set", { note_ids: [], clip_ids: [] }, { quiet: true });
@@ -407,23 +726,18 @@ function wireEvents() {
   el.openProject?.addEventListener("click", () => el.projectFileInput?.click());
   el.saveProject?.addEventListener("click", saveProjectFile);
 
-  for (const type of ["dragenter", "dragover"]) {
-    el.dropZone.addEventListener(type, (event) => {
-      event.preventDefault();
-      el.dropZone.classList.add("dragging");
-    });
-  }
-
-  for (const type of ["dragleave", "drop"]) {
-    el.dropZone.addEventListener(type, (event) => {
-      event.preventDefault();
-      el.dropZone.classList.remove("dragging");
-    });
-  }
-
-  el.dropZone.addEventListener("drop", async (event) => {
-    const [file] = event.dataTransfer.files || [];
-    if (file) await importMidi(file);
+  el.arrangementGrid.addEventListener("dragover", event => {
+    if (!event.dataTransfer?.types.includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = canEdit() ? "copy" : "none";
+  });
+  el.arrangementGrid.addEventListener("drop", event => {
+    if (!event.dataTransfer?.types.includes("Files")) return;
+    event.preventDefault();
+    if (!canEdit()) { statusCenter.info("进入手动编辑后才能添加 MIDI 轨道"); return; }
+    const files = event.dataTransfer.files;
+    if (files.length !== 1) { statusCenter.info("每次请拖入一个 MIDI 文件"); return; }
+    void importMidi(files[0], captureMidiTarget(state.project, arrangement.beatAtDrop(event)));
   });
 
   el.publishSelection.addEventListener("click", publishSelection);
@@ -431,9 +745,28 @@ function wireEvents() {
   el.undo.addEventListener("click", undoProject);
   el.redo.addEventListener("click", redoProject);
   el.exportMidi.addEventListener("click", exportMidiFile);
+  document.querySelector("#export-score").addEventListener("click", exportScoreFile);
   el.exportWav?.addEventListener("click", exportWavFile);
   el.addTrack?.addEventListener("click", addTrack);
-  el.openDeviceSettings?.addEventListener("click", () => void deviceSettings?.open());
+  const importSource = document.querySelector("#import-sound-source");
+  const chooseFolder = document.querySelector("#choose-source-folder");
+  async function manageSource(importing) {
+    if (importSource.disabled) return;
+    importSource.disabled = chooseFolder.disabled = true;
+    try {
+      if (importing) {
+        const source = await state.service.importSoundSource(t("importSoundSource"));
+        if (source) statusCenter.info(`${t("sourceImported")} · ${source.label} (${source.count})`, 6500);
+      } else {
+        const folder = await state.service.chooseSoundPacksFolder(t("sourceFolder"));
+        if (folder) statusCenter.info(`${t("soundFolderChanged")} ${folder}`, 6500);
+      }
+    } catch (error) { statusCenter.error(`${t("sourceActionFailed")} · ${error.message || error}`); }
+    finally { importSource.disabled = chooseFolder.disabled = false; }
+  }
+  importSource.onclick = () => void manageSource(true);
+  chooseFolder.onclick = () => void manageSource(false);
+  el.openSettings.addEventListener("click", event => systemSettings.open(event.currentTarget));
   el.setLoopRange?.addEventListener("click", setLoopFromSelection);
   el.tempoInput.addEventListener("change", () => {
     const tempo = clamp(Number(el.tempoInput.value || currentTempo()), 20, 300);
@@ -442,29 +775,37 @@ function wireEvents() {
   el.transportButtons.forEach((button) => {
     button.addEventListener("click", () => runTransportAction(button.dataset.transport));
   });
-  el.arrangementGrid.addEventListener("scroll", syncArrangementScroll);
-  el.arrangementGrid.addEventListener("wheel", handleArrangementWheel, { passive: false });
-  el.barScale?.addEventListener("click", handleTimelineRulerClick);
-  el.canvas.addEventListener("pointerdown", handlePianoRollPointerDown);
-  el.canvas.addEventListener("pointermove", handlePianoRollPointerMove);
-  el.canvas.addEventListener("pointerup", handlePianoRollPointerUp);
-  el.canvas.addEventListener("pointercancel", cancelPianoRollInteraction);
-  el.canvas.addEventListener("mousedown", handlePianoRollPointerDown);
-  el.canvas.addEventListener("mousemove", handlePianoRollPointerMove);
-  window.addEventListener("mouseup", handlePianoRollPointerUp);
-  window.addEventListener("pointermove", handleClipPointerMove);
-  window.addEventListener("pointerup", handleClipPointerUp);
-  window.addEventListener("pointermove", handleRangePointerMove);
-  window.addEventListener("pointerup", handleRangePointerUp);
-  el.canvas.addEventListener("click", handlePianoRollClickFallback);
-  el.canvas.addEventListener("dblclick", addNoteFromCanvas);
-  el.canvas.addEventListener("wheel", handlePianoRollWheel, { passive: false });
-  document.querySelectorAll("[data-edit]").forEach((button) => {
-    button.addEventListener("click", () => runEditAction(button.dataset.edit));
+  document.querySelector("#panic-transport")?.addEventListener("click", () => runTransportAction("panic"));
+  for (const menu of document.querySelectorAll("[data-chrome-menu]")) {
+    bindDetailsOverlay(menu, menu.querySelector(".chrome-menu"), {
+      closeOnAction:true, align:"start",
+    });
+  }
+  document.querySelector("#connect-agent").addEventListener("click", event =>
+    openAgentConnection({invoke, returnFocus:event.currentTarget}));
+  document.querySelector("#shortcut-reference")?.addEventListener("click", () =>
+    openEditorReference({kind:"shortcuts",returnFocus:menuTrigger("help-menu")}));
+  document.querySelector("#project-edit-history")?.addEventListener("click", openEditHistory);
+  pianoRollPanel.bind();
+  const renderGridOptions=()=>{
+    const override=el.rollGrid.value;
+    setNoteGridOptions(el.gridSelect,Number(el.gridSelect.value || .25),locale()==="en");
+    setNoteGridOptions(el.rollGrid,Number(override),locale()==="en");
+    el.rollGrid.prepend(new Option(t("followGrid")+" · "+gridLabel(),""));
+    el.rollGrid.value=override;
+    el.gridSelect.setAttribute("aria-label",t("noteGrid"));
+    el.rollGrid.setAttribute("aria-label",t("rollGrid"));
+  };
+  renderGridOptions();onLocaleChange(renderGridOptions);
+  el.gridSelect.addEventListener("change", () => {
+    el.rollGrid.options[0].text=t("followGrid")+" · "+gridLabel();
+    renderArrangement();
+    if (!el.rollGrid.value) renderPianoRoll();
   });
-
-  document.querySelectorAll("[data-view]").forEach((button) => {
-    button.addEventListener("click", () => runViewAction(button.dataset.view));
+  el.rollGrid.addEventListener("change",renderPianoRoll);
+  el.arrangementGrid.addEventListener("scroll",pianoRoll.syncTimeline);
+  el.arrangementGrid.addEventListener("wheel",event=>{
+    if (event.ctrlKey || event.metaKey) pianoRoll.syncTimeline();
   });
 
 
@@ -475,8 +816,14 @@ function wireEvents() {
     });
   });
 
-  window.addEventListener("resize", renderPianoRoll);
-  window.addEventListener("keydown", handleKeyboardShortcuts);
+  const reflow = () => { arrangement.reflow(); renderPianoRoll(); };
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(reflow).observe(el.arrangementGrid);
+  } else {
+    window.addEventListener("resize", reflow);
+    el.toggleCopilot?.addEventListener("click", () => window.requestAnimationFrame(reflow));
+  }
+  shortcuts.bind();
 }
 
 async function addTrack() {
@@ -484,23 +831,65 @@ async function addTrack() {
     statusCenter.info("请先新建工程");
     return;
   }
-  const draft = await requestNewTrack(state.project.tracks.length + 1);
-  if (!draft) return;
-  if (state.project?.editing?.mode !== "manual") {
-    await state.service.setEditMode("manual");
-    await refreshHostContext();
+  if (!canEdit()) return;
+  const soundSession = trackSoundSession();
+  const wasEmpty = state.project.tracks.length === 0;
+  const owner = state.project.project_id, epoch = state.project.editing?.edit_epoch;
+  const start = snapBeat(transportPositionBeats());
+  const added = await requestNewTrack(state.project.tracks.length + 1, {
+    listSoundPacks: () => state.service.listSoundPacks(),
+    audition: soundSession.audition,
+    apply: draft => executeProjectCommand("tracks.add", () => {
+      soundSession.ensureCurrent();
+      return {...draft, role: draft.instrument, create_clip: wasEmpty,
+        ...(wasEmpty ? {start_beats: start, duration_beats: currentBeatsPerBar(start)} : {})};
+    }, { quiet: true, throwOnError: true }),
+  });
+  if (added && wasEmpty && canEdit() && owner === state.project.project_id &&
+      epoch === state.project.editing?.edit_epoch && state.project.tracks.length === 1) {
+    const clip = state.project.clips.find(item => item.track_id === state.project.tracks[0].track_id);
+    if (clip) openClipEditor(clip, true);
   }
-  await executeProjectCommand("tracks.add", {
-    name: draft.name,
-    instrument: draft.instrument,
-    role: draft.instrument,
-    start_beats: transportPositionBeats(),
-    duration_beats: currentBeatsPerBar(),
-  }, { quiet: true });
 }
 
-async function createClipAtPlayhead() {
-  const track = currentTrack();
+function trackSoundSession(trackId) {
+  const id = state.project.project_id, epoch = state.project.editing?.edit_epoch;
+  function ensureCurrent() {
+    if (!editMode.manual() || editMode.switching || state.projectSwitching ||
+        id !== state.project.project_id || epoch !== state.project.editing?.edit_epoch)
+      throw new Error("作品或编辑模式已改变，请关闭并重新打开音色选择。");
+  }
+  return {
+    ensureCurrent,
+    audition(instrument, soundfont) {
+      ensureCurrent();
+      return state.service.auditionInstrument(id, epoch, instrument, soundfont, trackId);
+    },
+  };
+}
+
+async function changeTrackSound(track) {
+  if (!editMode.manual()) return;
+  const soundSession = trackSoundSession(track.track_id);
+  await requestTrackSound({
+    listSoundPacks: () => state.service.listSoundPacks(),
+    instrument: trackInstrumentId(track),
+    sampler: track.sampler,
+    soundfont: track.soundfont,
+    audition: soundSession.audition,
+    auditionSampler: pitch => {
+      soundSession.ensureCurrent();
+      return state.service.audition(track.track_id, pitch);
+    },
+    apply: ({instrument, sampler, soundfont}) => executeProjectCommand("tracks.set_instrument", () => {
+      soundSession.ensureCurrent();
+      return {track_id: track.track_id, instrument, sampler, soundfont};
+    }, {quiet: true, throwOnError: true}),
+  });
+}
+
+async function createClipAtPlayhead(trackId = state.activeTrackId) {
+  const track = state.project.tracks.find(item => item.track_id === trackId);
   if (!track) {
     statusCenter.info("请先选择一条轨道");
     return;
@@ -527,8 +916,8 @@ async function handleQuickAction(action) {
     return;
   }
   if (action === "clip-properties") {
-    setDetailPanel("clip");
-    clipInspector.render();
+    const ids = selectedClipIds();
+    if (ids.length === 1) openClipProperties(ids[0]);
     return;
   }
   if (action === "effects") {
@@ -550,10 +939,73 @@ function openSelectedClipEditor() {
     statusCenter.info("请先选择一个片段");
     return;
   }
+  openClipEditor(clip, true);
+}
+
+function openClipEditor(clip, focus = false) {
+  if (!clip) return;
+  const changedClip = state.editorClipId !== clip.clip_id;
   state.activeTrackId = clip.track_id;
-  ensureTrackPitchesVisible(clip.track_id, true);
+  state.editorClipId = clip.clip_id;
+  if (changedClip) {
+    pianoRoll.fitClipView();
+    focusClipPitches();
+  }
   setDetailPanel("editor");
-  render();
+  render({ preserveArrangement: true });
+  if (focus && !el.canvas.hidden) el.canvas.focus({ preventScroll: true });
+}
+
+function showWorkspaceCommands(focus = document.activeElement) {
+  const projectId = state.project.project_id, epoch = state.project.editing?.edit_epoch;
+  const clipId = selectedClipIds().length === 1 ? selectedClipIds()[0] : null;
+  const trackId = currentTrack()?.track_id;
+  function getCommands() {
+    const { project, selection, projectSwitching } = state;
+    return workspaceCommands({
+      hasProject: project.project_id !== "empty", hasTracks: project.tracks.length > 0,
+      hasClips: project.clips.length > 0, hasTrack: project.tracks.some(track => track.track_id === trackId),
+      hasSelectedClip: Boolean(pinnedClip(project, clipId)),
+      hasRange: selection?.range?.end_beats > selection?.range?.start_beats,
+      playing: project.transport?.playing, manual: editMode.manual(), canEdit: canEdit(), reading:editMode.reading,
+      busy: projectSwitching || editMode.switching,
+      native: state.service?.isNative,
+    });
+  }
+  const actions = {
+    new: createNewProject, recent: () => workspaceDock.open("library"), save: saveProjectFile,
+    "music-draft": () => musicInput.openDraft(focus),
+    mode: () => editMode.setManual(!editMode.manual()),
+    track: () => state.project.tracks.length ? addTrack() : quickStart.addFirstTrack(),
+    clip: () => createClipAtPlayhead(trackId), notes: () => openClipEditor(pinnedClip(state.project, clipId), true),
+    "midi-add": () => chooseMidi("append"), "midi-open": () => chooseMidi("open"),
+    "midi-export": exportMidiFile, "wav-export": exportWavFile,
+    "dawproject-export": exportDawprojectFile,
+    "score-export": exportScoreFile,
+    "vst3-render": () => openVst3Render({
+      choose: bundle => state.service.chooseVst3(bundle),
+      render: (selection,classId,music) => state.service.renderVst3(selection,classId,music),
+      getMusic: () => state.project.project_id===projectId && state.project.editing?.edit_epoch===epoch ?
+        clipToPluginNotes(state.project,pinnedClip(state.project,clipId)) : null,
+      onSaved: result => statusCenter.success(`已导出 VST3 WAV：${result.plugin}`),
+    }),
+    "stems-export": () => exportWavFile("stems"),
+    properties: () => openClipProperties(clipId), sound: () => openTrackEffects(trackId),
+    play: () => runTransportAction("play"), rewind: () => runTransportAction("rewind"),
+    loop: setLoopFromSelection, help: () => openEditorReference({kind:"shortcuts",returnFocus:focus}),
+  };
+  openCommandPalette({ getCommands, returnFocus: focus, invoke: action => {
+    if (["new", "recent", "help"].includes(action) ||
+        (state.project.project_id === projectId && state.project.editing?.edit_epoch === epoch)) return actions[action]();
+    statusCenter.info("作品或编辑模式已改变，请重新打开操作面板");
+  } });
+}
+
+function openClipProperties(clipId) {
+  if (!pinnedClip(state.project, clipId)) return;
+  state.inspectorClipId = clipId;
+  setDetailPanel("clip");
+  el.clipInspector.querySelector("[name='clip-name']")?.focus({ preventScroll: true });
 }
 
 function openTrackEffects(trackId = null) {
@@ -563,82 +1015,157 @@ function openTrackEffects(trackId = null) {
     statusCenter.info("请先选择一条轨道");
     return;
   }
-  state.activeTrackId = targetTrackId;
+  if (state.effectsTrackId !== targetTrackId || state.detailPanel !== "effects") ++state.effectsPanelSequence;
+  state.effectsTrackId = targetTrackId;
   setDetailPanel("effects");
-  render();
+}
+
+function trackMixTarget() {
+  if (state.detailPanel !== "effects") return null;
+  const { project, effectsTrackId, effectsPanelSequence } = state;
+  const track = project.tracks.find(item => item.track_id === effectsTrackId);
+  if (!track) return null;
+  return { key: JSON.stringify([project.project_id, project.editing?.edit_epoch, effectsPanelSequence]),
+    revision:project.revision, track };
+}
+
+async function applyTrackVst3(track,action,selection,classId,instrument=false) {
+  const field=instrument ? "vst3_instrument" : "vst3";
+  const owner=state.project, trackId=track.track_id;
+  return commandQueue.run(async()=>{
+    const now=state.project;
+    if (!canEdit() || state.projectSwitching || owner.project_id!==now.project_id ||
+        owner.editing?.edit_epoch!==now.editing?.edit_epoch ||
+        now.tracks.find(item=>item.track_id===trackId)?.[field]?.id!==track[field]?.id)
+      throw new Error("轨道或编辑状态已变化");
+    const result=await state.service.trackVst3({project_id:now.project_id,revision:now.revision,
+      edit_epoch:now.editing.edit_epoch,track_id:trackId,slot_id:track[field]?.id,instrument},action,selection,classId);
+    if (state.project.project_id!==now.project_id || state.project.editing?.edit_epoch!==now.editing.edit_epoch)
+      throw new Error("项目已切换");
+    setProjectState(result.project,result.selection);
+    if (result.project.revision!==now.revision) {
+      dirtyState.markDirty();
+      scheduleAutosave();
+    }
+    render();
+    return true;
+  });
 }
 
 function setDetailPanel(panel) {
+  if (state.editorOpen && panel !== "editor") cancelPianoRollInteraction();
   state.detailPanel = panel;
+  if (panel !== "effects") state.effectsTrackId = null;
+  if (panel !== "clip") state.inspectorClipId = null;
   state.editorOpen = panel === "editor";
-  renderWorkspaceShell();
+  shortcuts.setSurface(state.editorOpen ? "notes" : panel ? "detail" : "arrangement");
+  if (!state.editorOpen) pianoRollPanel.closeMenu();
   trackEffects.render();
   clipInspector.render();
+  renderWorkspaceShell();
   if (state.editorOpen) window.requestAnimationFrame(renderPianoRoll);
 }
 
+function closeDetailPanel() {
+  const panel = state.detailPanel;
+  const trackId = panel === "effects" ? state.effectsTrackId : null;
+  const clipId = panel === "clip" ? state.inspectorClipId : panel === "editor" ? state.editorClipId : null;
+  setDetailPanel(null);
+  arrangement.focusTarget({ trackId, clipId });
+}
+
 async function refreshHostContext(renderOptions = {}) {
+  const owner = state.project.project_id;
   try {
     const context = await state.service.context();
     updateHostPill(context);
     const snapshotBundle = context.snapshot_bundle;
     const uiSnapshot = snapshotBundle?.ui_snapshot;
+    if (owner !== state.project.project_id) return;
+    if (uiSnapshot?.project && owner !== "empty" && !acceptsSnapshot(state.project,uiSnapshot.project)) return;
     if (uiSnapshot?.project) {
       state.snapshotBundle = snapshotBundle;
       setProjectState(uiSnapshot.project, uiSnapshot.selection);
-      await refreshCommandLog();
       if (!renderOptions.deferRender) render(renderOptions);
     } else if (context.active_project) {
       setProjectState(context.active_project, context.active_selection);
       if (!renderOptions.deferRender) render(renderOptions);
     }
   } catch {
-    el.hostPill.textContent = "离线";
+    el.hostPill.textContent = t("offline");
     el.hostPill.dataset.state = "offline";
   }
 }
 
-async function refreshCommandLog() {
-  if (!state.project?.project_id || state.project.project_id === "empty") {
-    state.commandLog = null;
-    return;
-  }
+let loadingEditHistory = false;
+async function openEditHistory() {
+  if (loadingEditHistory || state.projectSwitching) return;
+  const projectId = state.project.project_id;
+  loadingEditHistory = true;
   try {
-    state.commandLog = await state.service.commandLog(state.project.project_id);
-  } catch {
-    state.commandLog = null;
+    const log = projectId === "empty" ? null : await state.service.commandLog(projectId);
+    if (state.project.project_id === projectId && !state.projectSwitching)
+      openEditorReference({kind:"history",entries:recentEdits(log,projectId),returnFocus:document.querySelector("#edit-menu > summary")});
+  } catch (error) {
+    statusCenter.error(`${t("readEditHistoryFailed")} ${error?.message || String(error)}`);
+  } finally {
+    loadingEditHistory = false;
   }
 }
 
-async function importMidi(file) {
+async function importMidi(file, target = captureMidiTarget(state.project, 0)) {
   try {
-    statusCenter.busy(`正在导入 ${file.name}…`);
-    state.messages.push({ role: "assistant", text: `正在导入 ${file.name}……` });
-    renderMessages();
-    const response = await state.service.importMidiFile(file);
+    if (!isMidiTargetCurrent(target, state.project) || !canEdit()) throw new Error("作品或编辑模式已改变，请重新选取文件");
+    const source = await readMidiSource(file);
+    const applied = await executeProjectCommand("tracks.import_midi", () => {
+      if (!isMidiTargetCurrent(target, state.project) || !canEdit())
+        throw new Error("作品或编辑模式已改变，请重新选取文件");
+      return { ...source, start_beats: target.start };
+    }, { quiet:true, reason:"Add MIDI tracks to the current project" });
+    if (!applied || !isMidiTargetCurrent(target, state.project)) return;
+    arrangement.revealBeat(target.start);
+    statusCenter.success(`已添加 MIDI 轨道：${file.name}（保持当前速度和拍号）`);
+  } catch (error) { statusCenter.error(`MIDI 添加失败：${error.message}`); }
+}
+
+async function openMidiProject(file, target) {
+  try {
+    const source = await readMidiSource(file);
+    if (!isMidiTargetCurrent(target, state.project) || !canEdit()) throw new Error("作品或编辑模式已改变，请重新选取文件");
+    await withProjectChange(() => openMidiProjectNow(source));
+  } catch (error) { statusCenter.error(`打开 MIDI 失败：${error.message}`); }
+}
+
+async function openMidiProjectNow(source) {
+  let paused = false;
+  const fileName = source.file_name;
+  try {
+    statusCenter.busy(`正在打开 ${fileName}…`);
+    await saveLocalProject();
+    await pauseProjectConversation();
+    paused = true;
+    const response = await state.service.importMidiProject(source);
     setProjectState(response.project, response.selection);
-    await refreshCommandLog();
     await refreshHostContext();
     scheduleAutosave();
     dirtyState.markDirty();
-    statusCenter.success(`已导入 ${file.name}`);
-    state.messages.push({
-      role: "assistant",
-      text: `已导入 ${file.name}：${state.project.tracks.length} 条轨道，${countNotes(state.selection)} 个音符。`,
-    });
+    const warnings = response.snapshot_bundle?.import_report?.warnings || [];
+    if (warnings.length) statusCenter.info(`已打开 ${fileName}。踏板、表情和弯音可播放；未播放的声道事件保留供 MIDI 导出。${
+      response.snapshot_bundle?.import_report?.system_events_skipped ? "已跳过非声道系统事件。" : ""}`);
+    else statusCenter.success(`已打开新作品：${fileName}`);
     render();
   } catch (error) {
-    statusCenter.error(`MIDI 导入失败：${error.message}`);
-    state.messages.push({ role: "assistant", text: `MIDI 导入失败：${error.message}` });
-    renderMessages();
+    statusCenter.error(`打开 MIDI 失败：${error.message}`);
+  } finally {
+    if (paused && state.runtimeStatus?.healthy) void connectConversation();
   }
 }
 
-async function loadDemoProject() {
+async function loadDemoProject() { return withProjectChange(loadDemoProjectNow); }
+async function loadDemoProjectNow() {
   try {
     const response = await state.service.createDemoProject();
     setProjectState(response.project, response.selection);
-    await refreshCommandLog();
     await refreshHostContext();
     scheduleAutosave();
     dirtyState.markDirty();
@@ -655,44 +1182,57 @@ async function loadDemoProject() {
   }
 }
 
-async function createNewProject() {
-  const draft = await requestNewProject();
-  if (!draft) return;
-  try {
+async function createNewProject() { return withProjectChange(createNewProjectNow); }
+async function createNewProjectNow() {
+  const response = await requestNewProject(async draft => {
     await saveLocalProject();
-    await pauseProjectConversation();
-    const response = await state.service.createProject(draft.name, draft.tempo);
+    try {
+      await pauseProjectConversation();
+      return await state.service.createProject(draft.name, draft.tempo);
+    } catch (error) {
+      if (state.runtimeStatus?.healthy) void connectConversation();
+      throw error;
+    }
+  });
+  if (!response) return;
+  try {
     setProjectState(response.project, response.selection);
-    await refreshCommandLog();
     scheduleAutosave();
     dirtyState.markDirty();
     statusCenter.success("已创建新工程");
     render();
-    if (state.runtimeStatus?.healthy) await connectConversation();
+    quickStart.focusFirstTrack();
+    if (state.runtimeStatus?.healthy) void connectConversation();
   } catch (error) {
     showProjectError("新建工程失败", error);
   }
 }
 
+let importingProjectFile = false;
 async function openProjectFile(file) {
+  if (importingProjectFile) { statusCenter.info(t("projectImportBusy")); return; }
+  importingProjectFile = true;
   try {
-    await saveLocalProject();
-    await pauseProjectConversation();
-    const response = await state.service.importProjectFile(file);
-    setProjectState(response.project, response.selection);
-    await refreshCommandLog();
-    scheduleAutosave();
-    dirtyState.markSaved();
-    statusCenter.success(`已打开 ${file.name}`);
-    render();
-    if (state.runtimeStatus?.healthy) await connectConversation();
+    statusCenter.busy(t("projectImportBusy"));
+    if (file.size > 32 * 1024 * 1024) throw new Error(t("projectImportTooLarge"));
+    const imported = await (/\.dawproject$/i.test(file.name) ? readDawproject(file) : file.text().then(text => {
+      const content = JSON.parse(text.replace(/^\uFEFF/, ""));
+      return {project:content?.project || content,warnings:[]};
+    }));
+    const receipt = await state.service.importProject(imported.project);
+    void projectLibrary.refresh();
+    const name = receipt.name || file.name;
+    statusCenter.success(t("projectImported").replace("{name}",name) +
+      (imported.warnings.length ? " · "+imported.warnings.join("；") : ""));
   } catch (error) {
-    showProjectError("打开工程失败", error);
-  }
+    statusCenter.error(`${t("projectImportFailed")}：${error.message || String(error)}`);
+  } finally { importingProjectFile = false; }
 }
 
 async function saveProjectFile() {
-  try { await saveLocalProject(); statusCenter.success("已保存到本机项目库"); }
+  const caps=state.service.host?.capabilities;
+  if(caps && (!caps.write || caps.save===false))return exportProjectFile();
+  try { await saveLocalProject(); statusCenter.success(t(caps?"savedFile":"saved")); }
   catch (error) { showProjectError("保存失败", error); }
 }
 
@@ -704,8 +1244,8 @@ async function exportProjectFile() {
       new Blob([JSON.stringify(exported, null, 2)], { type: "application/json" }),
       exported.file_name || `${state.project.name || "reidom"}.reidom`,
     );
-    await state.service.writeAutosave();
-    dirtyState.markSaved();
+    if(state.service.host){statusCenter.success(t("copyExported"));return;}
+    await saveLocalProject();
     statusCenter.success("工程已保存");
   } catch (error) {
     showProjectError("保存工程失败", error);
@@ -719,50 +1259,64 @@ function showProjectError(prefix, error) {
 }
 
 function scheduleAutosave() {
-  projectLibrary.status("等待保存…");
+  if(state.service.host?.capabilities.save===false)return;
+  projectLibrary.status("waiting");
   window.clearTimeout(autosaveTimer);
-  autosaveTimer = window.setTimeout(() => {
-    saveLocalProject({ saveConversation: false }).catch((error) => console.warn("Autosave failed", error));
+  const scheduled = window.setTimeout(async () => {
+    await projectSaver.idle();
+    if (autosaveTimer !== scheduled) return;
+    saveLocalProject().catch((error) => console.warn("Autosave failed", error));
   }, 450);
+  autosaveTimer = scheduled;
 }
 
-async function saveLocalProject({ saveConversation = true } = {}) {
+function saveLocalProject(options) {
   window.clearTimeout(autosaveTimer);
-  projectLibrary.status("正在保存…");
-  const id = state.project.project_id, revision = state.project.revision;
-  try {
-    await state.service.writeAutosave();
-    if (saveConversation) await assistantConversation?.save();
-    if (state.project.project_id === id && state.project.revision === revision) {
-      dirtyState.markSaved();
-      projectLibrary.status("已保存到本机");
-    }
-  } catch (error) {
-    projectLibrary.status("保存失败 · 请重试", true);
-    throw error;
-  }
+  autosaveTimer = null;
+  return projectSaver.save(options);
 }
 
-async function openLibraryProject(id) {
+async function withProjectChange(task) {
+  if(state.projectSwitching)return;
+  if(editMode.switching) { statusCenter.info("正在切换编辑模式，请稍后重试"); return; }
+  state.projectSwitching=true;
+  try {
+    await commandQueue.idle();
+    await projectSaver.idle();
+    if (state.project.transport?.recording) { statusCenter.info("请先结束录音，再切换作品"); return; }
+    return await task();
+  }
+  finally {state.projectSwitching=false;}
+}
+
+async function openLibraryProject(id) { return withProjectChange(()=>openLibraryProjectNow(id)); }
+async function openLibraryProjectNow(id) {
   await saveLocalProject();
   await pauseProjectConversation();
-  const response = await state.service.openLibraryProject(id);
-  setProjectState(response.project, response.selection);
-  state.interaction = null; state.clipInteraction = null;
-  setDetailPanel(null);
-  await refreshCommandLog();
-  render();
-  await saveLocalProject();
-  statusCenter.success("已打开作品");
-  if (state.runtimeStatus?.healthy) await connectConversation();
+  try {
+    const response = await state.service.openLibraryProject(id);
+    setProjectState(response.project, response.selection);
+    state.interaction = null; state.clipInteraction = null;
+    setDetailPanel(null);
+    render();
+    try {
+      await saveLocalProject({ saveLibrary: false });
+      statusCenter.success("已打开作品");
+    } catch (error) {
+      statusCenter.error(`作品已打开，但自动恢复点未写入：${error.message}`);
+    }
+    return true;
+  } finally {
+    if (state.runtimeStatus?.healthy) void connectConversation();
+  }
 }
 
 async function pauseProjectConversation() {
   if (conversationConnectInFlight) await conversationConnectInFlight;
-  if (el.conversation?.conversationId && state.runtimeStatus?.healthy) {
-    const paused = await invoke("ai_pause_conversation", { args: { conversationId: el.conversation.conversationId } });
+  if (orbitView.conversationId && state.runtimeStatus?.healthy) {
+    const paused = await invoke("ai_pause_conversation", { args: { conversationId: orbitView.conversationId } });
     if (!paused.accepted) throw new Error("请先停止当前 AI 任务，再切换项目");
-    el.conversation.disconnect();
+    orbitView.disconnect();
   }
 }
 
@@ -804,21 +1358,27 @@ async function sendMessage(event) {
 }
 
 function updateHostPill(context = null) {
+  if(state.service?.host){
+    const caps=state.service.host.capabilities;
+    el.hostPill.textContent=(caps.embedded?"JS":"CLI")+" · "+t(caps.write?"hostEdit":"hostView");
+    el.hostPill.dataset.state="online";
+    return;
+  }
   const runtimeHealthy = state.runtimeStatus?.healthy;
   const engineOnline = Boolean(context?.snapshot_bundle);
   if (runtimeHealthy) {
-    el.hostPill.textContent = "就绪";
+    el.hostPill.textContent = t("ready");
     el.hostPill.dataset.state = "online";
     el.hostPill.title = state.runtimeStatus.runtime || "";
     return;
   }
   if (engineOnline) {
-    el.hostPill.textContent = "音乐引擎就绪";
+    el.hostPill.textContent = t("audioReady");
     el.hostPill.dataset.state = "online";
     el.hostPill.title = state.runtimeStatus?.diagnostic || "";
     return;
   }
-  el.hostPill.textContent = "离线";
+  el.hostPill.textContent = t("offline");
   el.hostPill.dataset.state = "offline";
   el.hostPill.title = state.runtimeStatus?.diagnostic || "";
 }
@@ -853,34 +1413,46 @@ function handleRuntimeFrontendEvent(payload) {
 }
 
 function scheduleProjectRefresh() {
-  if (!state.service?.isNative) return;
-  window.clearTimeout(projectRefreshTimer);
+  if (!state.service?.isNative || projectRefreshTimer!==null) return;
   projectRefreshTimer = window.setTimeout(async () => {
     try {
       const context = await state.service.context();
       const uiSnapshot = context?.snapshot_bundle?.ui_snapshot;
       const nextProject = uiSnapshot?.project;
-      if (!nextProject || nextProject.revision === state.project?.revision) return;
+      if (state.projectSwitching || !acceptsSnapshot(state.project,nextProject) ||
+          (nextProject.revision === state.project?.revision && nextProject.editing?.edit_epoch === state.project.editing?.edit_epoch)) return;
       state.snapshotBundle = context.snapshot_bundle;
       setProjectState(nextProject, uiSnapshot.selection);
       scheduleAutosave();
       dirtyState.markDirty();
-      await refreshCommandLog();
       render();
     } catch (error) {
       console.warn("Project refresh after AI event failed", error);
+    } finally {
+      projectRefreshTimer=null;
     }
   }, 220);
 }
 
 function setProjectState(project, selection) {
+  state.playheadBeat = null;
   const changedProject = state.project?.project_id !== project?.project_id;
-  if (changedProject) state.arrangementScrollLeft = 0;
+  if (changedProject) {
+    readingContext = null;
+    el.rollGrid.value = "";
+    pianoRoll.unlinkTimeline();
+    cancelPianoRollInteraction();
+    arrangement.cancelDrag();
+    state.arrangementScrollLeft = 0;
+  }
   state.project = project || emptyProject();
-  if (changedProject || (state.editorClipId && !state.project.clips.some(clip => clip.clip_id === state.editorClipId))) {
-    state.editorClipId = null;
-    state.detailPanel = null;
-    state.editorOpen = false;
+  musicInput.stateSync(state.project);
+  const wasOpen = state.detailPanel;
+  if (!changedProject && state.editorOpen && !pinnedClip(state.project, state.editorClipId)) cancelPianoRollInteraction();
+  Object.assign(state, reconcileDetailTargets(state.project, state, changedProject));
+  if (wasOpen && !state.detailPanel) {
+    pianoRollPanel.closeMenu();
+    shortcuts.setSurface("arrangement");
   }
   state.selection = selection || project?.selection || emptySelection();
   reconcileActiveTrack();
@@ -907,231 +1479,105 @@ function reconcileActiveTrack() {
   clampViewToProject();
 }
 
-async function runEditAction(action) {
-  const selectedNoteIds = state.selection.selected_note_ids || [];
-  const selectedClips = selectedClipIds();
-  const grid = Number(el.gridSelect.value || 0.25);
-  if (!selectedNoteIds.length && selectedClips.length) {
-    if (action === "split") {
-      await executeProjectCommand(
-        "clips.split",
-        { clip_ids: selectedClips, at_beats: transportPositionBeats() },
-        { quiet: true },
-      );
-      return;
-    }
-    const clipActions = {
-      "nudge-left": { type: "clips.move", payload: { clip_ids: selectedClips, delta_beats: -grid } },
-      "nudge-right": { type: "clips.move", payload: { clip_ids: selectedClips, delta_beats: grid } },
-      duplicate: { type: "clips.duplicate", payload: { clip_ids: selectedClips, delta_beats: grid } },
-      delete: { type: "clips.delete", payload: { clip_ids: selectedClips } },
-    };
-    const clipCommand = clipActions[action];
-    if (clipCommand) await executeProjectCommand(clipCommand.type, clipCommand.payload, { quiet: true });
-    return;
-  }
-  if (!selectedNoteIds.length) {
-    state.messages.push({ role: "assistant", text: "请先在钢琴卷帘中选择一个或多个音符。" });
-    renderMessages();
-    return;
-  }
-
-  const actionMap = {
-    "transpose-down": { type: "notes.transpose", payload: { note_ids: selectedNoteIds, semitones: -12 } },
-    "transpose-up": { type: "notes.transpose", payload: { note_ids: selectedNoteIds, semitones: 12 } },
-    "nudge-left": { type: "notes.move", payload: { note_ids: selectedNoteIds, delta_beats: -grid } },
-    "nudge-right": { type: "notes.move", payload: { note_ids: selectedNoteIds, delta_beats: grid } },
-    duplicate: { type: "notes.duplicate", payload: { note_ids: selectedNoteIds, delta_beats: grid } },
-    "velocity-down": {
-      type: "notes.velocity",
-      payload: { note_ids: selectedNoteIds, velocity: selectedVelocityDelta(-8) },
-    },
-    "velocity-up": {
-      type: "notes.velocity",
-      payload: { note_ids: selectedNoteIds, velocity: selectedVelocityDelta(8) },
-    },
-    quantize: { type: "notes.quantize", payload: { note_ids: selectedNoteIds, grid_beats: grid } },
-    delete: { type: "notes.delete", payload: { note_ids: selectedNoteIds } },
-  };
-  const command = actionMap[action];
-  if (!command) return;
-  await executeProjectCommand(command.type, command.payload);
+async function runEditAction(action, scope = "auto") {
+  if (!canEdit()) return;
+  const noteIds = scope === "arrangement" ? [] : scope === "notes" ? editorSelectedNoteIds() : selectedNoteIds();
+  const clipIds = scope === "notes" ? [] : selectedClipIds();
+  const command = resolveEditCommand(action, {
+    noteIds,
+    clipIds, clips: state.project.clips, grid: noteIds.length ? rollGridStep() : Number(el.gridSelect.value || 0.25),
+    playhead: transportPositionBeats(), velocity: selectedVelocityDelta,
+  });
+  if (command) await executeProjectCommand(...command, { quiet: true });
 }
 
-function handleKeyboardShortcuts(event) {
-  if (document.querySelector("dialog[open]") || event.composedPath().some((node) => node?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(node?.tagName))) return;
-  const target = event.target;
-  if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement || target instanceof HTMLSelectElement) {
-    return;
-  }
-  const isUndo = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z" && !event.shiftKey;
-  const isRedo =
-    ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") ||
-    ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "z");
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-    event.preventDefault();
-    void saveProjectFile();
-    return;
-  }
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "o") {
-    event.preventDefault();
-    el.projectFileInput?.click();
-    return;
-  }
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
-    event.preventDefault();
-    void createNewProject();
-    return;
-  }
-  if (isUndo) {
-    event.preventDefault();
-    undoProject();
-    return;
-  }
-  if (isRedo) {
-    event.preventDefault();
-    redoProject();
-    return;
-  }
-  if (event.code === "Space") {
-    event.preventDefault();
-    void runTransportAction("play");
-    return;
-  }
-  if (event.key === "Escape") {
-    event.preventDefault();
-    cancelPianoRollInteraction();
-    state.clipInteraction = null;
-    state.rangeInteraction = null;
-    if (selectedNoteIds().length || selectedClipIds().length) {
-      void executeProjectCommand("selection.set", { note_ids: [], clip_ids: [] }, { quiet: true });
-      return;
-    }
-    setDetailPanel(null);
-    render();
-    return;
-  }
-  if (event.key === "Home") {
-    event.preventDefault();
-    void runTransportAction("rewind");
-    return;
-  }
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
-    event.preventDefault();
-    selectAllNotes();
-    return;
-  }
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") {
-    event.preventDefault();
-    runEditAction("duplicate");
-    return;
-  }
-  if (!event.ctrlKey && !event.metaKey && !event.altKey) {
-    const key = event.key.toLowerCase();
-    if (key === "q" && selectedNoteIds().length) {
-      event.preventDefault();
-      runEditAction("quantize");
-      return;
-    }
-    if (key === "s" && selectedClipIds().length) {
-      event.preventDefault();
-      runEditAction("split");
-      return;
-    }
-    if (key === "l" && selectedClipIds().length) {
-      event.preventDefault();
-      setLoopFromSelection();
-      return;
-    }
-  }
-  const keyMap = {
-    Delete: "delete",
-    Backspace: "delete",
-    ArrowLeft: "nudge-left",
-    ArrowRight: "nudge-right",
-    ArrowUp: "transpose-semitone-up",
-    ArrowDown: "transpose-semitone-down",
-  };
-  if (event.shiftKey && event.key === "ArrowUp") {
-    event.preventDefault();
-    runEditAction("transpose-up");
-    return;
-  }
-  if (event.shiftKey && event.key === "ArrowDown") {
-    event.preventDefault();
-    runEditAction("transpose-down");
-    return;
-  }
-  const action = keyMap[event.key];
-  if (action) {
-    event.preventDefault();
-    if (action.startsWith("transpose-semitone")) {
-      runKeyboardTranspose(action);
-      return;
-    }
-    runEditAction(action);
-  }
+function jumpToMarker(direction) {
+  const marker = markerAtDirection(state.project.markers || [], transportPositionBeats(), direction);
+  if (marker) return executeProjectCommand("transport.set_state", { position_beats:marker.start_beats }, { quiet: true });
 }
 
-async function runKeyboardTranspose(action) {
-  const selectedNoteIds = state.selection.selected_note_ids || [];
-  if (!selectedNoteIds.length) return;
-  await executeProjectCommand(
-    "notes.transpose",
-    {
-      note_ids: selectedNoteIds,
-      semitones: action === "transpose-semitone-up" ? 1 : -1,
-    },
-    { quiet: true },
-  );
+function cancelWorkspaceSelection() {
+  cancelPianoRollInteraction();
+  arrangement.cancelDrag();
+  if (selectedNoteIds().length || selectedClipIds().length) {
+    return executeProjectCommand("selection.set", { note_ids: [], clip_ids: [] }, { quiet: true });
+  }
+  setDetailPanel(null);
+  render();
+}
+
+function queueProjectEdit(task) {
+  if (state.projectSwitching) throw new Error(t("projectEditBlocked"));
+  if (editMode.switching) throw new Error("正在切换编辑模式，请稍后再操作");
+  return commandQueue.run(task);
 }
 
 async function executeProjectCommand(type, payload, options = {}) {
+  try {
+    return await queueProjectEdit(()=>applyProjectCommand(type,typeof payload==="function"?payload():payload,options));
+  } catch(error) {
+    statusCenter.error(`操作失败：${error.message}`);
+    if(options.throwOnError) throw error;
+  }
+}
+
+async function applyProjectCommand(type, payload, options = {}) {
   if (state.project.project_id === "empty") return;
   if (!editMode.manual() && isPersistentCommand(type, payload)) {
     statusCenter.error("进入手动编辑后才能修改作品");
+    if (options.throwOnError) throw new Error("进入手动编辑后才能修改作品");
     return;
   }
   try {
-    const renderOptions = { preserveArrangement: type === "selection.set" };
+    const projectId = state.project.project_id, epoch = state.project.editing?.edit_epoch;
+    const baseRevision = state.project.revision, wasRecording = Boolean(state.project.transport?.recording);
+    const renderOptions = { preserveArrangement: ["selection.set","transport.set_state","transport.panic","master.set_state"].includes(type) };
     const response = await state.service.executeCommand(state.project.project_id, {
-      command_id: `cmd-${Date.now()}`,
-      base_revision: state.project.revision,
+      command_id: `cmd-${crypto.randomUUID()}`,
+      base_revision: baseRevision,
+      edit_epoch: epoch,
       source: "user",
+      reason: options.reason || "",
       type,
       payload,
       preview: false,
     });
+    if(state.project.project_id!==projectId || state.project.editing?.edit_epoch!==epoch || !acceptsSnapshot(state.project,response.project))
+      throw new Error("工程状态已更新，已忽略旧操作回执");
+    if (type === "tracks.add" || type === "tracks.import_midi" || (type === "clips.move" && payload.target_track_id))
+      state.activeTrackId = response.selection?.selected_track_ids?.[0] || state.activeTrackId;
     setProjectState(response.project, response.selection);
-    await refreshHostContext({ ...renderOptions, deferRender: true });
-    if (isPersistentCommand(type, payload)) {
+    if (response.project.revision !== baseRevision) {
+      if (wasRecording && type.startsWith("transport.")) renderOptions.preserveArrangement = false;
       scheduleAutosave();
       dirtyState.markDirty();
     }
     if (!options.quiet) {
-      state.messages.push({ role: "assistant", text: `Applied ${type} through the JUCE command engine.` });
+      statusCenter.success("已更新作品");
     }
+    if (wasRecording && !response.project.transport?.recording && response.project.transport?.dropped_midi_notes)
+      statusCenter.info(`已结束录音，达到工程上限而未保留 ${response.project.transport.dropped_midi_notes} 个音符`);
     render(renderOptions);
+    return true;
   } catch (error) {
     statusCenter.error(`操作失败：${error.message}`);
-    state.messages.push({ role: "assistant", text: `Command failed: ${error.message}` });
-    renderMessages();
+    if (options.throwOnError) throw error;
   }
 }
 
 function isPersistentCommand(type, payload) {
-  if (type === "selection.set") return false;
+  if (type === "selection.set" || type === "transport.panic") return false;
   if (type !== "transport.set_state") return true;
-  return ["tempo", "bpm", "loop", "loop_start_beats", "loop_end_beats", "metronome", "recording"]
+  return payload.recording === true || ["tempo", "bpm", "loop", "loop_start_beats", "loop_end_beats", "metronome"]
     .some((key) => key in payload);
 }
 
-async function undoProject() {
+async function undoProject() { try {return await queueProjectEdit(undoProjectNow);}catch(error){statusCenter.error(error.message);} }
+async function undoProjectNow() {
   if (state.project.project_id === "empty") return;
   try {
     const response = await state.service.undo(state.project.project_id);
     setProjectState(response.project, response.selection);
-    await refreshHostContext();
     scheduleAutosave();
     dirtyState.markDirty();
     statusCenter.success("已撤销");
@@ -1143,12 +1589,12 @@ async function undoProject() {
   }
 }
 
-async function redoProject() {
+async function redoProject() { try {return await queueProjectEdit(redoProjectNow);}catch(error){statusCenter.error(error.message);} }
+async function redoProjectNow() {
   if (state.project.project_id === "empty") return;
   try {
     const response = await state.service.redo(state.project.project_id);
     setProjectState(response.project, response.selection);
-    await refreshHostContext();
     scheduleAutosave();
     dirtyState.markDirty();
     statusCenter.success("已重做");
@@ -1157,40 +1603,49 @@ async function redoProject() {
     statusCenter.error(`重做失败：${error.message}`);
     state.messages.push({ role: "assistant", text: `Redo failed: ${error.message}` });
     renderMessages();
-    statusCenter.success(`已导出 ${fileName}`);
   }
 }
 
+function exportScoreFile() {
+  if (state.project.project_id === "empty" || state.projectSwitching) return;
+  const project = state.project, revision = project.revision;
+  openScore(project, (blob, name) => {
+    if (state.projectSwitching || state.project.project_id !== project.project_id || state.project.revision !== revision)
+      throw Error(t("scoreChanged"));
+    downloadBlob(blob, name);
+    statusCenter.success(name);
+  },scoreReader.piano(),scoreReader.keysOnly(),scoreReader.showChords());
+}
+
 async function exportMidiFile() {
-  if (state.project.project_id === "empty") return;
+  const owner = captureMidiTarget(state.project);
+  if (owner.projectId === "empty" || state.projectSwitching) return;
   try {
-    const exported = await state.service.exportMidi(state.project.project_id);
+    const exported = await state.service.exportMidi(owner.projectId);
+    if (!isMidiTargetCurrent(owner, state.project) || state.projectSwitching)
+      throw new Error("作品或编辑模式已改变，请重新导出");
     const bytes = base64ToBytes(exported.data_base64);
     const blob = new Blob([bytes], { type: "audio/midi" });
     const fileName = exported.file_name || `${state.project.name || "reidom"}.mid`;
     downloadBlob(blob, fileName);
-    state.messages.push({ role: "assistant", text: `已导出 ${fileName}` });
-    renderMessages();
+    statusCenter.success(`已发起下载：${fileName}`);
   } catch (error) {
     statusCenter.error(`MIDI 导出失败：${error.message}`);
-    state.messages.push({ role: "assistant", text: `Export failed: ${error.message}` });
-    renderMessages();
-    statusCenter.success(`已导出 ${fileName}`);
   }
 }
 
-async function exportWavFile() {
-  if (state.project.project_id === "empty") return;
+function exportDawprojectFile() {
+  if (state.project.project_id === "empty" || state.projectSwitching) return;
   try {
-    const exported = await state.service.renderWav();
-    const blob = new Blob([base64ToBytes(exported.data_base64)], { type: "audio/wav" });
-    const fileName = exported.file_name || `${state.project.name || "reidom"}.wav`;
-    downloadBlob(blob, fileName);
-    state.messages.push({ role: "assistant", text: `已导出 ${fileName}` });
-    renderMessages();
-  } catch (error) {
-    showProjectError("WAV 导出失败", error);
-  }
+    const { bytes, fileName } = createDawproject(state.project);
+    downloadBlob(new Blob([bytes], { type:"application/zip" }), fileName);
+    statusCenter.info("已发起 DAWproject 下载；到目标软件后需重新分配音源和效果。");
+  } catch (error) { statusCenter.error(`DAWproject 导出失败：${error.message}`); }
+}
+
+async function exportWavFile(initialMode = "mix") {
+  if (state.project.project_id === "empty") return;
+  return wavExporter(initialMode);
 }
 
 function downloadBlob(blob, fileName) {
@@ -1201,7 +1656,7 @@ function downloadBlob(blob, fileName) {
   document.body.append(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function render(renderOptions = {}) {
@@ -1210,12 +1665,12 @@ function render(renderOptions = {}) {
   const projectName = state.project.name || "未命名工程";
 
   el.projectTitle.textContent = projectName;
-  const activeTrack = currentTrack();
-  el.activeTrackLabel.textContent = activeTrack ? `正在编辑：${activeTrack.name || activeTrack.track_id}` : "未选择轨道";
+  pianoRollPanel.render();
+  drumSteps.render();
   el.trackCount.textContent = state.project.tracks.length;
   el.noteCount.textContent = notes;
   el.tempoValue.textContent = Math.round(tempo);
-  el.tempoInput.value = Math.round(tempo);
+  if(document.activeElement!==el.tempoInput)el.tempoInput.value = Math.round(tempo);
   if (el.aiContext) {
     el.aiContext.textContent = notes
       ? `${state.project.tracks.length} 轨 / ${notes} 音符 / ${Math.round(tempo)} BPM / 已选 ${selectedNoteIds().length} 音符 + ${selectedClipIds().length} 片段`
@@ -1233,10 +1688,10 @@ function render(renderOptions = {}) {
   renderTransport();
   renderInspectorRack();
   renderGlobalTracks();
+  scoreReader.sync(state.project);
   if (!renderOptions.preserveArrangement) renderArrangement();
   renderSelectionDetails();
   renderEventList();
-  renderCommandLog();
   renderControllerLanes();
   renderRouteProperties();
   quickActions.render();
@@ -1245,22 +1700,49 @@ function render(renderOptions = {}) {
   renderMessages();
   renderPianoRoll();
   editMode.render();
+  songStructure.renderTimeline();
+  masterOutput.render();
   projectLibrary.render();
-  const deselect = document.querySelector("#clear-note-selection");
-  if (deselect) deselect.disabled = !selectedNoteIds().length && !selectedClipIds().length;
 }
 
 function renderWorkspaceShell() {
   editMode.render();
+  quickStart.render();
   if (!el.centerWorkspace) return;
   el.centerWorkspace.classList.toggle("editor-open", state.detailPanel === "editor");
   el.centerWorkspace.classList.toggle("effects-open", state.detailPanel === "effects");
   el.centerWorkspace.classList.toggle("clip-properties-open", state.detailPanel === "clip");
+  arrangement.syncSoundTarget(state.effectsTrackId);
+  refreshProjectReadout();
+}
+
+function refreshProjectReadout() {
+  const effectsTrack = state.detailPanel === "effects" && state.effectsTrackId;
+  renderProjectReadout(state.project, effectsTrack ? { selected_track_ids:[effectsTrack] } : state.selection,
+    effectsTrack ? { trackIds:[],clipIds:[] } : arrangement.referenceSelection(),
+    state.editorOpen ? editorClip() : null);
+}
+
+function renderTransportPosition() {
+  const preview = displayedSeek();
+  const beat = preview ?? transportPositionBeats();
+  scoreReader.position(beat);
+  const { tempo, meter } = transportFacts(state.project,beat);
+  if (playheadBpm.textContent !== tempo) playheadBpm.textContent = tempo;
+  if (playheadMeter.textContent !== meter) playheadMeter.textContent = meter;
+  const position = state.project.project_id === "empty" ? "—" :
+    (preview === undefined ? state.project.transport?.position : null) || projectTimeline(state.project).positionAt(beat);
+  if (el.barReadout.textContent !== position) el.barReadout.textContent = position;
+  const playheadLeft=`${beat*state.arrangementPixelsPerBeat}px`;
+  songStructure.updatePlayhead(beat);
+  pianoRoll.updatePlayhead(beat);
+  document.querySelectorAll(".arrangement-playhead").forEach(playhead=>playhead.style.left=playheadLeft);
 }
 
 function renderTransport() {
   const transport = state.project.transport || {};
-  if (el.barReadout) el.barReadout.textContent = transport.position || "001.1.1";
+  syncMetronome(state.project,transportPositionBeats());
+  renderTransportPosition();
   el.transportButtons.forEach((button) => {
     const key = button.dataset.transport;
     const active =
@@ -1268,30 +1750,47 @@ function renderTransport() {
       (key === "recording" && transport.recording) ||
       Boolean(transport[key]);
     button.classList.toggle("active", active);
-    if (key === "play") button.textContent = transport.playing ? "■" : "▶";
+    button.setAttribute("aria-pressed",String(active));
+    if (key === "play") {
+      if (button.dataset.iconState !== String(Boolean(transport.playing))) {
+        button.dataset.iconState = String(Boolean(transport.playing));
+        button.innerHTML=transport.playing?'<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M3 2h3v12H3zM10 2h3v12h-3z"/></svg>':'<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M4 2l10 6-10 6z"/></svg>';
+      }
+      const label=t(transport.playing?"pause":"play");
+      button.title=label+" ("+t("space")+")";
+      button.setAttribute("aria-label",label);
+    }
+    if (key === "recording") {
+      const label = t(transport.recording ? "recordStop" : "recordStart");
+      button.title = label;
+      button.setAttribute("aria-label", label);
+    }
   });
   if (el.setLoopRange) {
     const hasRange = Number(transport.loop_end_beats || 0) > Number(transport.loop_start_beats || 0);
     el.setLoopRange.classList.toggle("active", Boolean(transport.loop && hasRange));
     el.setLoopRange.textContent = hasRange
       ? `${formatBeat(transport.loop_start_beats)}–${formatBeat(transport.loop_end_beats)}`
-      : "循环区间";
+      : t("loopRange");
   }
 }
 
 async function refreshTransportPosition() {
-  if (transportPollInFlight || !state.project.transport?.playing) return;
+  if (transportPollInFlight || document.hidden || !state.service?.invoke || !state.project.transport?.playing) return;
   transportPollInFlight = true;
+  const project = state.project, transport = project.transport;
   try {
-    const context = await state.service.context();
-    const project = context?.snapshot_bundle?.ui_snapshot?.project;
-    if (!project?.transport) return;
-    state.project.transport = project.transport;
+    const playback = await state.service.transportState();
+    if (project !== state.project || transport !== project.transport ||
+        playback.project_id !== project.project_id || playback.edit_epoch !== project.editing?.edit_epoch) return;
+    state.project.transport = playback.transport;
+    state.playheadBeat = Number(playback.beat);
+    if(playback.revision!==state.project.revision) scheduleProjectRefresh();
+    const interruptions = Number(playback.audio_interruption || 0);
+    if (interruptions !== observedAudioInterruption && !playback.transport.playing)
+      statusCenter.info("音频设备已中断，走带已停止");
+    observedAudioInterruption = interruptions;
     renderTransport();
-    const left = `${transportPositionBeats() * state.arrangementPixelsPerBeat}px`;
-    document.querySelectorAll(".arrangement-playhead").forEach((playhead) => {
-      playhead.style.left = left;
-    });
   } catch (error) {
     console.warn("Transport refresh failed", error);
   } finally {
@@ -1301,26 +1800,8 @@ async function refreshTransportPosition() {
 
 async function runTransportAction(action) {
   if (state.project.project_id === "empty") return;
-  const transport = state.project.transport || {};
-  if (action === "rewind") {
-    await executeProjectCommand("transport.set_state", { position: "001.1.1", playing: false }, { quiet: true });
-    return;
-  }
-  if (action === "play") {
-    await executeProjectCommand("transport.set_state", { playing: !transport.playing, recording: false }, { quiet: true });
-    return;
-  }
-  if (action === "recording") {
-    await executeProjectCommand(
-      "transport.set_state",
-      { recording: !transport.recording, playing: !transport.recording },
-      { quiet: true },
-    );
-    return;
-  }
-  if (["loop", "metronome"].includes(action)) {
-    await executeProjectCommand("transport.set_state", { [action]: !transport[action] }, { quiet: true });
-  }
+  const type = action === "panic" ? "transport.panic" : "transport.set_state";
+  await executeProjectCommand(type, () => transportIntent(action,state.project)?.[1] ?? {}, { quiet:true });
 }
 
 async function setLoopFromSelection() {
@@ -1347,154 +1828,9 @@ async function setLoopFromSelection() {
   statusCenter.success(`循环区间：${formatBeat(start)} – ${formatBeat(end)}`);
 }
 
-function renderInspectorRack() {
-  if (!el.inspectorRack) return;
-  const activeTrack = currentTrack();
-  const trackName = activeTrack?.name || "未选择轨道";
-  el.inspectorRack.replaceChildren(
-    ...EDITOR_MODEL.inspectorRack.map((section) => {
-      const item = document.createElement("article");
-      item.className = "rack-row";
-      const value = section.key === "output" && activeTrack ? `${trackName} 输出` : section.value;
-      item.innerHTML = `
-        <span>${escapeHtml(section.label)}</span>
-        <strong>${escapeHtml(value)}</strong>
-      `;
-      return item;
-    }),
-  );
-}
-
-function renderGlobalTracks() {
-  if (!el.globalTracks) return;
-  const tempo = Math.round(currentTempo());
-  const signature = currentTimeSignature();
-  const markers = state.project.markers?.length
-    ? state.project.markers.slice(0, 4).map((marker) => marker.name || `M${formatBeat(marker.start_beats || 0)}`)
-    : EDITOR_MODEL.globalTracks.find((track) => track.key === "marker").values;
-  const data = {
-    marker: markers,
-    signature: [signature, signature, signature, signature],
-    tempo: [tempo, tempo, tempo, tempo],
-  };
-  el.globalTracks.replaceChildren(
-    ...EDITOR_MODEL.globalTracks.map((track) => {
-      const row = document.createElement("div");
-      row.className = `global-track global-track-${track.key}`;
-      row.innerHTML = `
-        <span>${escapeHtml(track.label)}</span>
-        <div>${(data[track.key] || track.values)
-          .map((value) => `<b>${escapeHtml(value)}</b>`)
-          .join("")}</div>
-      `;
-      return row;
-    }),
-  );
-}
-
-function renderTrackList() {
-  el.trackList.replaceChildren(
-    ...state.project.tracks.map((track, index) => {
-      const item = document.createElement("article");
-      const selected = selectedTrackIds().includes(track.track_id);
-      item.className = `track-item${track.track_id === state.activeTrackId ? " active" : ""}${selected ? " selected" : ""}`;
-      item.tabIndex = 0;
-      item.draggable = true;
-      item.dataset.trackId = track.track_id;
-      item.dataset.trackIndex = String(index);
-      item.style.setProperty("--track-color", track.color || trackColor(index));
-      item.addEventListener("click", () => void selectArrangementTrack(track.track_id));
-      item.addEventListener("keydown", (event) => {
-        if (event.key !== "Enter" && event.key !== " ") return;
-        event.preventDefault();
-        void selectArrangementTrack(track.track_id);
-      });
-      item.addEventListener("dblclick", async () => {
-        const name = await requestName("重命名轨道", track.name || "MIDI 轨道");
-        if (name) await executeProjectCommand("tracks.rename", { track_id: track.track_id, name }, { quiet: true });
-      });
-      item.addEventListener("dragstart", (event) => {
-        event.dataTransfer.setData("text/reidom-track-index", String(index));
-        event.dataTransfer.effectAllowed = "move";
-      });
-      item.addEventListener("dragover", (event) => event.preventDefault());
-      item.addEventListener("drop", (event) => {
-        event.preventDefault();
-        const from = Number(event.dataTransfer.getData("text/reidom-track-index"));
-        if (Number.isInteger(from) && from !== index) {
-          const source = state.project.tracks[from];
-          if (source) void executeProjectCommand("tracks.reorder", { track_id: source.track_id, index }, { quiet: true });
-        }
-      });
-      item.innerHTML = `
-        <span>${String(index + 1).padStart(2, "0")}</span>
-        <div>
-          <strong>${escapeHtml(track.name || track.track_id)}</strong>
-          <small>${escapeHtml(routeSummary(track))}</small>
-          <div class="track-controls" data-track-id="${escapeHtml(track.track_id)}">
-            ${EDITOR_MODEL.trackControls
-              .map((control) => trackControlButton(track.track_id, control.key, control.label, control.title))
-              .join("")}
-          </div>
-          <div class="track-setup">
-            <select class="track-instrument" aria-label="${escapeHtml(track.name || track.track_id)} 音源">
-              ${instrumentOptions(track.instrument_ref || track.instrument)}
-            </select>
-            <button class="track-delete" title="删除轨道" aria-label="删除 ${escapeHtml(track.name || track.track_id)}">×</button>
-          </div>
-          <div class="track-mix">
-            <label title="音量"><span>音量</span><input type="range" min="0" max="100" value="${Math.round((track.volume ?? 0.85) * 100)}" data-track-volume></label>
-            <label title="声像"><span>声像</span><input type="range" min="-1" max="1" step="0.01" value="${Number(track.pan ?? 0)}" data-track-pan></label>
-          </div>
-        </div>
-      `;
-      item.querySelectorAll(".track-control").forEach((button) => {
-        button.addEventListener("click", (event) => {
-          event.stopPropagation();
-          toggleTrackControl(track.track_id, button.dataset.control);
-        });
-      });
-      item.querySelector(".track-instrument")?.addEventListener("change", (event) => {
-        event.stopPropagation();
-        void executeProjectCommand(
-          "tracks.set_instrument",
-          { track_id: track.track_id, instrument: event.target.value, role: instrumentRole(event.target.value) },
-          { quiet: true },
-        );
-      });
-      item.querySelector("[data-track-volume]")?.addEventListener("change", (event) => {
-        event.stopPropagation();
-        void updateRouteState(track.track_id, { volume: clamp(Number(event.target.value) / 100, 0, 1) });
-      });
-      item.querySelectorAll(".track-mix input").forEach((input) => {
-        input.addEventListener("click", (event) => event.stopPropagation());
-        input.addEventListener("pointerdown", (event) => event.stopPropagation());
-      });
-      item.querySelector("[data-track-pan]")?.addEventListener("change", (event) => {
-        event.stopPropagation();
-        void updateRouteState(track.track_id, { pan: clamp(Number(event.target.value), -1, 1) });
-      });
-      item.querySelector(".track-delete")?.addEventListener("click", async (event) => {
-        event.stopPropagation();
-        if (await confirmAction(`删除轨道“${track.name || track.track_id}”及其全部片段？可通过撤销恢复。`, "删除轨道", "删除轨道")) {
-          void executeProjectCommand("tracks.delete", { track_id: track.track_id }, { quiet: true });
-        }
-      });
-      return item;
-    }),
-  );
-}
-
-function instrumentOptions(selected) {
-  return [
-    ["piano", "钢琴"],
-    ["electric-guitar", "电吉他"],
-    ["electric-bass", "电贝斯"],
-    ["synth-lead", "合成器主奏"],
-    ["warm-pad", "温暖 Pad"],
-    ["drum-kit", "鼓组"],
-  ].map(([value, label]) => `<option value="${value}"${value === selected ? " selected" : ""}>${label}</option>`).join("");
-}
+function renderInspectorRack() { auxiliaryViews.renderInspectorRack(); }
+function renderGlobalTracks() { auxiliaryViews.renderGlobalTracks(); }
+function renderTrackList() { auxiliaryViews.renderTrackList(); }
 
 function instrumentRole(instrument) {
   if (instrument.includes("drum")) return "drums";
@@ -1511,8 +1847,12 @@ function trackControlButton(trackId, control, label, title = control) {
 }
 
 async function toggleTrackControl(trackId, control) {
-  const nextValue = !routeControlValue(trackId, control);
-  await updateRouteState(trackId, { [control]: nextValue });
+  const key = control === "record" ? "arm" : control;
+  await executeProjectCommand("routes.set_state", () => {
+    const track = state.project.tracks.find(item => item.track_id === trackId);
+    if (!track) throw new Error("轨道已不存在");
+    return { track_id: trackId, state: { [key]: !track[key] } };
+  }, { quiet: true });
 }
 
 async function updateRouteState(trackId, patch) {
@@ -1560,187 +1900,18 @@ function roleLabel(role) {
 }
 
 function transportPositionBeats() {
-  const [barValue = "1", beatValue = "1", subdivisionValue = "1"] = String(
-    state.project.transport?.position || "001.1.1",
-  ).split(".");
-  const beatsPerBar = currentBeatsPerBar();
-  return Math.max(
-    0,
-    (Number(barValue) - 1) * beatsPerBar + (Number(beatValue) - 1) + (Number(subdivisionValue) - 1) / 4,
-  );
+  if (Number.isFinite(state.playheadBeat)) return state.playheadBeat;
+  if (Number.isFinite(state.project.transport?.position_beats)) return state.project.transport.position_beats;
+  return projectTimeline(state.project).beatAtPosition(state.project.transport?.position || "001.1.1");
 }
 
-function beatToTransportPosition(value) {
-  const beatsPerBar = currentBeatsPerBar();
-  const bar = Math.floor(value / beatsPerBar) + 1;
-  const withinBar = value - (bar - 1) * beatsPerBar;
-  const beat = Math.floor(withinBar) + 1;
-  const subdivision = Math.floor((withinBar - Math.floor(withinBar)) * 4 + 0.001) + 1;
-  return `${String(bar).padStart(3, "0")}.${beat}.${subdivision}`;
+function currentBeatsPerBar(beat = transportPositionBeats()) {
+  return projectTimeline(state.project).meterAt(beat).bar;
 }
-
-function currentBeatsPerBar() {
-  const signature = state.project.time_signatures?.[0];
-  const numerator = Number(signature?.numerator || 4);
-  const denominator = Number(signature?.denominator || 4);
-  return Math.max(1, numerator * (4 / denominator));
-}
-
-function renderControllerLanes() {
-  if (!el.controllerLanes) return;
-  const selected = new Set(selectedNoteIds());
-  const selectedNotes = projectNotes().filter((note) => selected.has(note.note_id)).slice(0, 8);
-  el.controllerLanes.replaceChildren(
-    ...EDITOR_MODEL.controllerLanes.map((lane) => {
-      const values =
-        lane.key === "velocity" && selectedNotes.length
-          ? selectedNotes.map((note) => Number(note.velocity || 96))
-          : lane.values;
-      const item = document.createElement("section");
-      item.className = "controller-lane";
-      item.innerHTML = `
-        <span>${escapeHtml(lane.label)}</span>
-        <div>${values
-          .map((value) => `<i style="height:${clamp(Number(value), 4, 127) / 1.27}%"></i>`)
-          .join("")}</div>
-      `;
-      return item;
-    }),
-  );
-}
-
-function renderRouteProperties() {
-  if (!el.routeProperties) return;
-  const activeTrack = currentTrack();
-  const selectedClips = selectedProjectClips();
-  const selectedNotes = projectNotes().filter((note) => new Set(selectedNoteIds()).has(note.note_id));
-  const route = activeTrack;
-  el.aiContext.textContent = route
-    ? `${route.name || route.track_id} / ${route.region_count ?? selectedClips.length} 个片段 / ${route.note_count ?? selectedNotes.length} 个 MIDI 事件`
-    : "未选择轨道";
-  const dynamic = [
-    { label: "轨道", value: route?.name || "无" },
-    { label: "片段", value: route?.region_count ?? state.project.clips.filter((clip) => clip.track_id === activeTrack?.track_id).length },
-    { label: "事件", value: route?.note_count ?? clipNoteCount(activeTrack?.track_id || "") },
-    { label: "输入", value: route?.input || "全部 MIDI 输入" },
-    { label: "输出", value: route?.output || "主输出" },
-    { label: "自动化", value: route?.automation || "读取" },
-  ];
-  el.routeProperties.replaceChildren(
-    ...[...dynamic, ...EDITOR_MODEL.routeProperties].map((property) => {
-      const row = document.createElement("div");
-      row.className = "route-property";
-      row.innerHTML = `<span>${escapeHtml(property.label)}</span><strong>${escapeHtml(property.value)}</strong>`;
-      return row;
-    }),
-  );
-}
-
-function renderSelectionDetails() {
-  const selected = new Set(selectedNoteIds());
-  const selectedNotes = projectNotes().filter((note) => selected.has(note.note_id));
-  if (!selectedNotes.length) {
-    const selectedClips = selectedProjectClips();
-    if (selectedClips.length) {
-      const starts = selectedClips.map((clip) => Number(clip.start_beats || 0));
-      const ends = selectedClips.map((clip) => Number(clip.start_beats || 0) + Number(clip.duration_beats || 0));
-      el.selectionDetails.replaceChildren(
-        selectionMetric("片段", selectedClips.length),
-        selectionMetric("范围", `${formatBeat(Math.min(...starts))} - ${formatBeat(Math.max(...ends))}`),
-        selectionMetric("长度", formatBeat(Math.max(...ends) - Math.min(...starts))),
-        selectionMetric("轨道", selectedClips[0]?.trackName || "多轨"),
-      );
-      return;
-    }
-    el.selectionDetails.replaceChildren(selectionMetric("状态", "未选择"), selectionMetric("网格", gridLabel()));
-    return;
-  }
-
-  const starts = selectedNotes.map((note) => Number(note.start_beats));
-  const ends = selectedNotes.map((note) => Number(note.start_beats) + Number(note.duration_beats));
-  const pitches = selectedNotes.map((note) => Number(note.pitch));
-  const velocities = selectedNotes.map((note) => Number(note.velocity || 0));
-  el.selectionDetails.replaceChildren(
-    selectionMetric("数量", selectedNotes.length),
-    selectionMetric("范围", `${formatBeat(Math.min(...starts))} - ${formatBeat(Math.max(...ends))}`),
-    selectionMetric("音高", `${noteName(Math.min(...pitches))} - ${noteName(Math.max(...pitches))}`),
-    selectionMetric("力度", Math.round(velocities.reduce((total, item) => total + item, 0) / velocities.length)),
-  );
-}
-
-function renderEventList() {
-  const selected = new Set(selectedNoteIds());
-  const rows = projectNotes()
-    .filter((note) => !selected.size || selected.has(note.note_id))
-    .sort((a, b) => Number(a.start_beats) - Number(b.start_beats))
-    .slice(0, 10);
-  if (!rows.length) {
-    el.eventList.replaceChildren(emptyEventRow("未选择 MIDI 事件"));
-    return;
-  }
-  el.eventList.replaceChildren(
-    eventHeader(),
-    ...rows.map((note) => {
-      const row = document.createElement("div");
-      row.className = "event-row";
-      row.innerHTML = EDITOR_MODEL.eventColumns
-        .map((column) => `<span>${escapeHtml(column.value(note))}</span>`)
-        .join("");
-      return row;
-    }),
-  );
-}
-
-function eventHeader() {
-  const row = document.createElement("div");
-  row.className = "event-row event-header";
-  row.innerHTML = EDITOR_MODEL.eventColumns.map((column) => `<span>${escapeHtml(column.label)}</span>`).join("");
-  return row;
-}
-
-function emptyEventRow(text) {
-  const row = document.createElement("div");
-  row.className = "event-empty";
-  row.textContent = text;
-  return row;
-}
-
-function renderCommandLog() {
-  const undoEntries = state.commandLog?.undo_entries || [];
-  const redoEntries = state.commandLog?.redo_entries || [];
-  if (!el.commandLog) return;
-  if (!undoEntries.length && !redoEntries.length) {
-    el.commandLog.replaceChildren(emptyCommandLogRow("还没有修改记录"));
-    return;
-  }
-  const entries = undoEntries.slice(-6).reverse();
-  el.commandLog.replaceChildren(
-    ...entries.map((entry) => {
-      const item = document.createElement("article");
-      item.className = "command-log-row";
-      item.innerHTML = `
-        <span>${escapeHtml(entry.source || "unknown")}</span>
-        <strong>${escapeHtml(entry.type || "command")}</strong>
-        <small>${escapeHtml(entry.reason || "已记录操作")}</small>
-      `;
-      return item;
-    }),
-  );
-}
-
-function emptyCommandLogRow(text) {
-  const item = document.createElement("article");
-  item.className = "command-log-empty";
-  item.textContent = text;
-  return item;
-}
-
-function selectionMetric(label, value) {
-  const item = document.createElement("div");
-  item.className = "selection-metric";
-  item.innerHTML = `<span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong>`;
-  return item;
-}
+function renderControllerLanes() { auxiliaryViews.renderControllerLanes(); }
+function renderRouteProperties() { auxiliaryViews.renderRouteProperties(); }
+function renderSelectionDetails() { auxiliaryViews.renderSelectionDetails(); }
+function renderEventList() { auxiliaryViews.renderEventList(); }
 
 function renderMessages() {
   if (!el.messages) return;
@@ -1779,6 +1950,7 @@ function emptyProject() {
     tracks: [],
     clips: [],
     sections: [],
+    chords: [],
     markers: [],
     selection: {},
     undo_stack: [],
@@ -1819,12 +1991,33 @@ function currentTempo() {
 }
 
 function currentTimeSignature() {
-  const signature = state.project.time_signatures?.[0] || state.selection.time_signature || {};
+  const signature = projectTimeline(state.project).meterAt(transportPositionBeats());
   return `${signature.numerator || 4}/${signature.denominator || 4}`;
 }
 
 function currentTrack() {
   return state.project.tracks.find((track) => track.track_id === state.activeTrackId) || null;
+}
+
+function editorClip() {
+  return pinnedClip(state.project, state.editorClipId);
+}
+
+function editorSelectedNotes(clip = editorClip()) {
+  const ids = new Set(selectedNoteIds());
+  return ids.size ? (clip?.notes || []).filter(note => ids.has(note.note_id)) : [];
+}
+
+function editorSelectedNoteIds() {
+  return editorSelectedNotes().map(note => note.note_id);
+}
+
+function noteEditContext() {
+  return {
+    projectId: state.project.project_id, epoch: state.project.editing?.edit_epoch, revision: state.project.revision,
+    manual: canEdit() && state.editorOpen, clip: editorClip(), ids: editorSelectedNoteIds(),
+    keySignature: state.project.key_signature,
+  };
 }
 
 function selectedNoteIds() {
@@ -1857,20 +2050,20 @@ function selectedVelocityDelta(delta) {
 }
 
 function projectEndBeat() {
+  // A temporary range can extend into silence; clearing it must not change the roll scale.
   return Math.max(
     0,
     ...state.project.clips.map((clip) => clip.start_beats + clip.duration_beats),
-    state.selection.range?.end_beats || 0,
+    ...(state.project.sections || []).map(section=>section.start_beats+section.duration_beats),
   );
 }
 
+function rollGridStep() {
+  return Number(el.rollGrid.value || el.gridSelect.value || 0.25);
+}
+
 function gridLabel() {
-  const labels = {
-    "0.25": "1/16",
-    "0.5": "1/8",
-    "1": "1/4",
-  };
-  return labels[Number(el.gridSelect.value || 0.25)] || `${el.gridSelect.value} beat`;
+  return noteGridOptions.find(([step])=>step===Number(el.gridSelect.value))?.[1] || "1/16";
 }
 
 function formatBeat(value) {
@@ -1885,10 +2078,14 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
+// ProjectIO writes these four legacy swatches. Adapt for paper without
+// replacing custom colours or rewriting project data.
+const trackPalette = ["#277c70", "#326fae", "#a65b25", "#805bac", "#b0526a", "#507b3c"];
+const legacySwatches = ["#b8f547", "#45c6ef", "#ffae43", "#d58cff"];
 function trackColor(index) {
-  return ["#b8f547", "#45b4ff", "#ff9b50", "#75df69", "#c28bff", "#37d0b2"][
-    index % 6
-  ];
+  const saved = state.project.tracks[index]?.color;
+  const legacy = legacySwatches.indexOf(saved?.toLowerCase());
+  return legacy >= 0 ? trackPalette[legacy] : saved || trackPalette[index % trackPalette.length];
 }
 
 function noteName(pitch) {

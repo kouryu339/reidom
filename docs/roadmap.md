@@ -1,5 +1,36 @@
 # Roadmap
 
+## LYNX-SHARE alignment
+
+Use [the alignment and gap audit](lynx-alignment-gap-audit.md) as the primary
+workflow/UI gap checklist. It separates implementation from verification, defines
+priorities, module evidence, delivery batches and acceptance songs. Existing
+milestone checkmarks below do not mean LYNX parity or current-source UI acceptance.
+
+## Current lightweight DAW delivery
+
+See [creation-foundation.md](creation-foundation.md) for implementation scope,
+compatibility and reproducible checks. The historic milestones below describe
+broader goals; this first foundation delivery does not complete them all.
+
+- [x] Persist real sections/markers and one song-level signature; expose section
+  editing and signature-aware transport/arrangement/piano-roll rulers.
+- [x] Correct MIDI velocity/channel/constant timing metadata and preserve channel
+  controller messages for round-trip export; explicitly reject unsupported maps.
+- [x] Stream offline WAV export with options, progress and cancellation safety.
+- [x] Add manual note audition and track/main peak feedback.
+- [x] Extend schema-checked JSON editing to structure and existing track effects.
+- [x] Add isolated foundation and UI-math regressions; retain document edit tests.
+- [ ] Accept native UI workflows, resizing/layout and real device playback by
+  hands-on desktop testing.
+- [ ] Add richer instruments/sampler and MIDI controller expression playback.
+- [x] Implement marker UI, basic master gain/mute and shared block note indexing
+  in the source-only [workflow hardening](workflow-hardening.md) follow-up.
+- [ ] Verify those source changes in a rebuilt app; add master automation and
+  measure dense-project scheduling on real hardware.
+- [ ] Add variable tempo/signature maps without altering imported timing.
+- [ ] Add external plugin hosting and audio recording as separate later work.
+
 ## M0: JUCE cutover
 
 - [x] Pin JUCE 9.0.0 and compile a headless engine.

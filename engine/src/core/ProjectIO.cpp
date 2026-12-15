@@ -1,6 +1,8 @@
 ﻿#include "ReidomEngine.h"
 
 #include <algorithm>
+#include "SongStructure.h"
+#include "ProjectTiming.h"
 #include <cmath>
 #include <limits>
 #include <set>
@@ -11,118 +13,65 @@
 
 namespace reidom::engine {
 
-juce::var ReidomEngine::importMidi(const juce::var& request) {
-    juce::MemoryBlock bytes;
-    juce::MemoryOutputStream decoded(bytes, false);
-    if (!juce::Base64::convertFromBase64(decoded, stringProperty(request, "data_base64")))
-        return error("invalid_midi", "data_base64 is invalid");
-    juce::MemoryInputStream stream(bytes, false);
-    juce::MidiFile midi;
-    if (!midi.readFrom(stream))
-        return error("invalid_midi", "JUCE could not read the MIDI file");
-    const auto ticksPerQuarter = midi.getTimeFormat() > 0 ? midi.getTimeFormat() : 960;
-    ProjectState imported;
-    imported.name = stringProperty(request, "file_name", "Imported MIDI");
-    imported.revision = 1;
-    imported.transport.tempo = 120.0;
-    for (int trackIndex = 0; trackIndex < midi.getNumTracks(); ++trackIndex) {
-        const auto* sequence = midi.getTrack(trackIndex);
-        if (sequence == nullptr)
-            continue;
-        Track track;
-        track.id = "track-" + juce::String(trackIndex + 1);
-        track.name = "MIDI " + juce::String(trackIndex + 1);
-        track.color = colorForTrack(trackIndex);
-        Clip clip;
-        clip.id = newId("clip");
-        clip.trackId = track.id;
-        clip.name = track.name;
-        for (int eventIndex = 0; eventIndex < sequence->getNumEvents(); ++eventIndex) {
-            const auto* holder = sequence->getEventPointer(eventIndex);
-            if (holder == nullptr || !holder->message.isNoteOn())
-                continue;
-            const auto start = holder->message.getTimeStamp() / ticksPerQuarter;
-            auto duration = 0.25;
-            if (holder->noteOffObject != nullptr)
-                duration = std::max(0.03125,
-                    (holder->noteOffObject->message.getTimeStamp() - holder->message.getTimeStamp()) /
-                        ticksPerQuarter);
-            clip.notes.push_back({
-                newId("note"), holder->message.getNoteNumber(), start, duration,
-                static_cast<int>(holder->message.getVelocity() * 127.0f),
-            });
-            clip.duration = std::max(clip.duration, start + duration);
-        }
-        if (!clip.notes.empty()) {
-            imported.tracks.push_back(track);
-            imported.clips.push_back(clip);
-        }
-    }
-    if (imported.tracks.empty())
-        return error("empty_midi", "MIDI file contains no note tracks");
-    pushUndo();
-    project_ = std::move(imported);
-    redo_.clear();
-    log_.clear();
-    resetTransport();
-    rebuildAudioSnapshot();
-    return ok(snapshotBundle());
-}
-
-juce::var ReidomEngine::exportMidi() const {
-    juce::MidiFile midi;
-    constexpr int ticksPerQuarter = 960;
-    midi.setTicksPerQuarterNote(ticksPerQuarter);
-    for (const auto& track : project_.tracks) {
-        juce::MidiMessageSequence sequence;
-        sequence.addEvent(juce::MidiMessage::textMetaEvent(3, track.name));
-        for (const auto& clip : project_.clips) {
-            if (clip.trackId != track.id)
-                continue;
-            for (const auto& note : clip.notes) {
-                sequence.addEvent(juce::MidiMessage::noteOn(1, note.pitch,
-                    static_cast<juce::uint8>(note.velocity)), note.start * ticksPerQuarter);
-                sequence.addEvent(juce::MidiMessage::noteOff(1, note.pitch),
-                    (note.start + note.duration) * ticksPerQuarter);
-            }
-        }
-        sequence.updateMatchedPairs();
-        midi.addTrack(sequence);
-    }
-    juce::MemoryOutputStream stream;
-    if (!midi.writeTo(stream))
-        return error("midi_export_failed", "JUCE could not encode the project MIDI");
-    return ok(object({
-        {"file_name", project_.name + ".mid"},
-        {"data_base64", juce::Base64::toBase64(
-            stream.getMemoryBlock().getData(), stream.getMemoryBlock().getSize())},
-    }));
-}
 
 juce::var ReidomEngine::exportProject() const {
     return ok(object({
         {"schema", "reidom-project-file/v1"},
         {"file_name", project_.name + ".reidom"},
-        {"project", projectVar(selectionVar())},
+        {"project", projectVar(selectionVar(), true)},
     }));
 }
 
 juce::var ReidomEngine::importProject(const juce::var& request) {
-    const auto value = property(request, "project");
+    ProjectState loaded;
+    const auto decoded = decodeProject(property(request, "project"), loaded);
+    if (!boolProperty(decoded, "ok")) return decoded;
+    activateProject(std::move(loaded));
+    return ok(snapshotBundle());
+}
+
+juce::var ReidomEngine::decodeProject(const juce::var& value, ProjectState& loaded) {
     if (stringProperty(value, "schema") != "reidom-project/v1")
         return error("invalid_project", "Expected reidom-project/v1");
-    ProjectState loaded;
-    loaded.id = stringProperty(value, "project_id", newId("project"));
+    const auto formatVersion = intProperty(value, "format_version", 1);
+    if (formatVersion < 1 || formatVersion > 3) return error("unsupported_project_version", "Unsupported project format version");
+    std::size_t importedNoteCount=0;
+    std::set<juce::String> trackIds, clipIds, noteIds;
+    const auto identity = [](const juce::var& item, const char* field, const char* prefix) {
+        const auto id = property(item, field);
+        if (id.isVoid()) return newId(prefix);
+        return id.isString() && id.toString().length() <= 128 ? id.toString() : juce::String{};
+    };
+    if (const auto master = property(value,"master"); !master.isVoid()) {
+        if (!master.isObject()) return error("invalid_master","Expected master settings object");
+        const auto volume = property(master,"volume"), mute = property(master,"mute");
+        if ((!volume.isVoid() && ((!volume.isInt()&&!volume.isInt64()&&!volume.isDouble()) || !std::isfinite(doubleProperty(master,"volume",-1)) || doubleProperty(master,"volume",-1)<0 || doubleProperty(master,"volume",-1)>1.5)) || (!mute.isVoid() && !mute.isBool())) return error("invalid_master","Invalid master volume or mute");
+        loaded.master.volume=doubleProperty(master,"volume",1); loaded.master.mute=boolProperty(master,"mute");
+    }
+    // Older snapshots emitted synthetic sections; do not migrate those as music.
+    if (formatVersion >= 2) {
+        loaded.sections = property(value,"sections").clone(); loaded.markers = property(value,"markers").clone();
+        if (auto failure = validateSections(loaded.sections)) return error("invalid_sections",*failure);
+        if (auto failure = validateMarkers(loaded.markers)) return error("invalid_markers",*failure);
+        if (const auto chords = property(value,"chords"); !chords.isVoid()) {
+            if (auto failure = validateChords(chords)) return error("invalid_chords",*failure);
+            loaded.chords = chords.clone();
+        }
+    }
+    loaded.id = identity(value,"project_id","project");
+    if (loaded.id.trim().isEmpty() || loaded.id == "empty")
+        return error("invalid_project_id","The project ID is missing or reserved");
     loaded.name = stringProperty(value, "name", "Untitled Song").substring(0, 120);
-    loaded.revision = std::max<int64_t>(1, static_cast<int64_t>(doubleProperty(value, "revision", 1)));
+    const auto revision = doubleProperty(value,"revision",1);
+    if (!std::isfinite(revision) || revision < 0 || revision > 9007199254740990.0 || std::floor(revision) != revision)
+        return error("invalid_project_revision","Invalid project revision");
+    loaded.revision = static_cast<int64_t>(revision);
     loaded.keySignature = stringProperty(value, "key_signature", "unknown");
     const auto transport = property(value, "transport");
-    auto tempoFromMap = 120.0;
-    if (const auto* tempoMap = property(value, "tempo_map").getArray(); tempoMap != nullptr && !tempoMap->isEmpty())
-        tempoFromMap = doubleProperty(tempoMap->getFirst(), "bpm", tempoFromMap);
-    loaded.transport.tempo = std::clamp(
-        doubleProperty(transport, "tempo", tempoFromMap),
-        20.0, 300.0);
+    const auto tempoMap = property(value,"tempo_map"), meterMap = property(value,"time_signatures");
+    if (tempoMap.isVoid())
+        loaded.transport.tempo = std::clamp(doubleProperty(transport,"tempo",120),20.0,300.0);
+    if (auto failure = readProjectTiming(tempoMap,meterMap,loaded)) return error("invalid_timeline_map",*failure);
     loaded.transport.loop = boolProperty(transport, "loop");
     loaded.transport.metronome = boolProperty(transport, "metronome", true);
     loaded.transport.loopStartBeat = std::max(0.0,
@@ -130,13 +79,54 @@ juce::var ReidomEngine::importProject(const juce::var& request) {
     loaded.transport.loopEndBeat = std::max(
         loaded.transport.loopStartBeat,
         doubleProperty(transport, "loop_end_beats"));
-    if (const auto* tracks = property(value, "tracks").getArray()) {
+    const auto trackList = property(value,"tracks"), clipList = property(value,"clips");
+    if ((!trackList.isVoid() && !trackList.isArray()) || (!clipList.isVoid() && !clipList.isArray()))
+        return error("invalid_project","Tracks and clips must be lists");
+    std::size_t sampleBytes = 0, soundFontBytes = 0, vst3Slots=0;
+    if (const auto* tracks = trackList.getArray()) {
+        if(tracks->size()>static_cast<int>(kMaxRealtimeTracks))return error("track_budget_exceeded","A project supports up to 64 tracks");
         for (const auto& item : *tracks) {
+            if (!item.isObject()) return error("invalid_track","Invalid track object");
+            const auto kind = stringProperty(item,"kind","midi");
+            if ((kind != "midi" && kind != "instrument") || stringProperty(item,"type","midi") != "midi")
+                return error("unsupported_track_kind","Only MIDI tracks are playable in this version");
             Track track;
-            track.id = stringProperty(item, "track_id", newId("track"));
+            track.id = identity(item,"track_id","track");
+            if (track.id.trim().isEmpty() || !trackIds.insert(track.id).second)
+                return error("invalid_track_id","Track IDs must be valid and unique");
             track.name = stringProperty(item, "name", "MIDI Track").substring(0, 80);
             track.role = stringProperty(item, "role", "midi").substring(0, 40);
             track.instrument = stringProperty(item, "instrument_ref", "piano").substring(0, 80);
+            if (auto failure=reidom::audio::readVst3Slot(property(item,"vst3"),track.vst3))
+                return error("invalid_vst3",*failure);
+            if (auto failure=reidom::audio::readVst3Slot(property(item,"vst3_instrument"),track.vst3Instrument))
+                return error("invalid_vst3",*failure);
+            if (track.vst3.id.isNotEmpty() && track.vst3.id==track.vst3Instrument.id)
+                return error("invalid_vst3","Instrument and effect must have separate slot IDs");
+            vst3Slots += track.vst3.id.isNotEmpty() + track.vst3Instrument.id.isNotEmpty();
+            if (vst3Slots>8) return error("vst3_budget","A project supports up to eight VST3 plug-ins");
+            if (track.instrument == "sampler") {
+                if (auto failure = reidom::audio::readSamplerSound(property(item, "sampler"), track.sampler))
+                    return error("invalid_sampler", *failure);
+                sampleBytes += track.sampler.source->fileBytes;
+            }
+            if (const auto pads = property(item,"drum_samples"); !pads.isVoid()) {
+                if (track.instrument!="drums" && track.instrument!="drum-kit")
+                    return error("invalid_drum_samples","Drum samples require a drum kit");
+                if (auto failure = reidom::audio::readDrumSamples(pads,track.drumSamples))
+                    return error("invalid_drum_samples",*failure);
+                for (const auto& pad : track.drumSamples)
+                    if (pad.source) sampleBytes += pad.source->fileBytes;
+            }
+            if (sampleBytes > reidom::audio::kMaxProjectSampleBytes)
+                return error("sample_budget_exceeded", "Embedded WAV samples are limited to 2 MiB per project");
+            if (track.instrument=="soundfont") {
+                if (auto failure=reidom::audio::readSoundFont(property(item,"soundfont"),track.soundFont,true))
+                    return error("invalid_soundfont",*failure);
+                soundFontBytes+=reidom::audio::soundFontBytes(track.soundFont);
+                if (soundFontBytes>reidom::audio::kSoundFontBytes)
+                    return error("soundfont_budget_exceeded","Project SoundFont budget is 6 MiB");
+            }
             track.color = stringProperty(item, "color", "#6c7a91");
             track.mute = boolProperty(item, "mute");
             track.solo = boolProperty(item, "solo");
@@ -145,161 +135,157 @@ juce::var ReidomEngine::importProject(const juce::var& request) {
             track.volume = std::clamp(doubleProperty(item, "volume", 0.85), 0.0, 1.5);
             track.pan = std::clamp(doubleProperty(item, "pan", 0.0), -1.0, 1.0);
             readEffectSettings(track.effects, property(item, "effects"));
+            if (const auto fades = property(item, "gain_fades"); !fades.isVoid())
+                if (auto failure = reidom::audio::readGainFades(fades, track.gainFades))
+                    return error("invalid_gain_fades", *failure);
+            if (const auto points = property(item, "gain_points"); !points.isVoid())
+                if (auto failure = reidom::audio::readGainPoints(points, track.gainPoints))
+                    return error("invalid_gain_points", *failure);
+            if (const auto events = property(item,"midi_events"); events.isArray()) {
+                if (events.getArray()->size() > 65536) return error("midi_event_budget","Too many MIDI events");
+                for (const auto& event : *events.getArray()) {
+                    juce::MemoryBlock bytes; juce::MemoryOutputStream decoded(bytes,false);
+                    const auto beat = doubleProperty(event,"start_beats",-1);
+                    const auto valid = juce::Base64::convertFromBase64(decoded,stringProperty(event,"data_base64"));
+                    decoded.flush();
+                    if (!std::isfinite(beat) || beat < 0 || beat > 100000 || !valid || bytes.getSize() < 1 || bytes.getSize() > 3) return error("invalid_midi_event","Invalid preserved MIDI event");
+                    const auto* raw = static_cast<const unsigned char*>(bytes.getData());
+                    const auto kind = raw[0] & 0xf0;
+                    const auto expected = kind == 0xc0 || kind == 0xd0 ? 2u : 3u;
+                    if ((kind != 0xa0 && kind != 0xb0 && kind != 0xc0 && kind != 0xd0 && kind != 0xe0) || bytes.getSize() != expected ||
+                        std::any_of(raw+1,raw+bytes.getSize(),[](auto byte){return byte >= 128;}))
+                        return error("invalid_midi_event","Invalid channel controller or program event");
+                }
+                track.midiEvents = events.clone();
+            }
             loaded.tracks.push_back(std::move(track));
         }
     }
-    if (const auto* clips = property(value, "clips").getArray()) {
+    if (const auto* clips = clipList.getArray()) {
+        if(clips->size()>2048)return error("clip_budget_exceeded","A project supports up to 2048 clips");
         for (const auto& item : *clips) {
+            if (!item.isObject()) return error("invalid_clip","Invalid clip object");
             Clip clip;
-            clip.id = stringProperty(item, "clip_id", newId("clip"));
+            clip.id = identity(item,"clip_id","clip");
+            if (clip.id.trim().isEmpty() || !clipIds.insert(clip.id).second)
+                return error("invalid_clip_id","Clip IDs must be valid and unique");
             clip.trackId = stringProperty(item, "track_id");
+            if (!trackIds.contains(clip.trackId))
+                return error("invalid_clip_track","Clip refers to a missing track");
             clip.name = stringProperty(item, "name", "MIDI Clip").substring(0, 80);
             clip.start = std::max(0.0, doubleProperty(item, "start_beats"));
             clip.duration = std::max(0.03125, doubleProperty(item, "duration_beats", 4.0));
-            if (const auto* notes = property(item, "notes").getArray()) {
+            const auto noteList = property(item,"notes");
+            if (!noteList.isVoid() && !noteList.isArray())
+                return error("invalid_notes","Notes must be a list");
+            if (const auto* notes = noteList.getArray()) {
+                importedNoteCount+=static_cast<std::size_t>(notes->size());
+                if(importedNoteCount>65536)return error("note_budget_exceeded","A project supports up to 65536 notes");
                 for (const auto& note : *notes) {
+                    if (!note.isObject()) return error("invalid_note","Invalid note object");
+                    const auto id = identity(note,"note_id","note");
+                    if (id.trim().isEmpty() || !noteIds.insert(id).second)
+                        return error("invalid_note_id","Note IDs must be valid and unique");
                     clip.notes.push_back({
-                        stringProperty(note, "note_id", newId("note")),
+                        id,
                         std::clamp(intProperty(note, "pitch", 60), 0, 127),
                         std::max(0.0, doubleProperty(note, "start_beats")),
                         std::max(0.03125, doubleProperty(note, "duration_beats", 1.0)),
                         std::clamp(intProperty(note, "velocity", 90), 1, 127),
+                        std::clamp(intProperty(note,"channel",1),1,16),
                     });
+                    if (auto failure = audio::readPerformance(property(note,"performance"),clip.notes.back().performance))
+                        return error("invalid_performance",*failure);
                 }
             }
-            if (std::ranges::find(loaded.tracks, clip.trackId, &Track::id) != loaded.tracks.end())
-                loaded.clips.push_back(std::move(clip));
+            loaded.clips.push_back(std::move(clip));
         }
     }
     const auto selection = property(value, "selection");
     loaded.selectedTrackIds = stringArrayProperty(selection, "selected_track_ids");
     loaded.selectedNoteIds = stringArrayProperty(selection, "selected_note_ids");
     loaded.selectedClipIds = stringArrayProperty(selection, "selected_clip_ids");
+    const auto keepExisting = [](auto& ids, const auto& known) {
+        std::set<juce::String> seen;
+        std::erase_if(ids, [&](const auto& id){return !known.contains(id) || !seen.insert(id).second;});
+    };
+    keepExisting(loaded.selectedTrackIds,trackIds);
+    keepExisting(loaded.selectedClipIds,clipIds);
+    keepExisting(loaded.selectedNoteIds,noteIds);
     const auto range = property(selection, "range");
     loaded.selectionStartBeat = std::max(0.0, doubleProperty(range, "start_beats"));
     loaded.selectionEndBeat = std::max(
         loaded.selectionStartBeat, doubleProperty(range, "end_beats", loaded.selectionStartBeat));
-    pushUndo();
+    return ok({});
+}
+
+void ReidomEngine::activateProject(ProjectState&& loaded) {
     ++editEpoch_;
     project_ = std::move(loaded);
-    redo_.clear();
-    log_.clear();
+    clearProjectHistory();
     resetTransport();
     rebuildAudioSnapshot();
-    return ok(snapshotBundle());
 }
 
-juce::var ReidomEngine::renderWav() const {
-    const auto snapshot = audioSnapshot_.load();
-    const auto hasAudibleNotes = snapshot && std::ranges::any_of(
-        snapshot->tracks, [](const RenderTrack& track) {
-            return track.audible && !track.notes.empty();
-        });
-    if (!hasAudibleNotes)
-        return error("empty_project", "The project has no audible MIDI notes");
-    constexpr double sampleRate = 44100.0;
-    constexpr int renderBlockSize = 512;
-    const auto seconds = std::clamp(
-        snapshot->endBeat * 60.0 / snapshot->tempo + 2.0, 0.5, 600.0);
-    const auto sampleCount = static_cast<int>(std::ceil(seconds * sampleRate));
-    juce::AudioBuffer<float> buffer(2, sampleCount);
-    juce::AudioBuffer<float> scratch(2, renderBlockSize);
-    buffer.clear();
-    for (const auto& track : snapshot->tracks) {
-        if (!track.audible || track.notes.empty())
-            continue;
-        reidom::audio::TrackEffectProcessor processor;
-        processor.prepare(sampleRate);
-        processor.configure(track.effects);
-        for (int blockStart = 0; blockStart < sampleCount; blockStart += renderBlockSize) {
-            const auto blockLength = std::min(renderBlockSize, sampleCount - blockStart);
-            scratch.clear();
-            for (const auto& note : track.notes) {
-                const auto noteStart = std::clamp(static_cast<int>(
-                    note.startBeat * 60.0 / snapshot->tempo * sampleRate), 0, sampleCount);
-                const auto noteEnd = std::clamp(static_cast<int>(
-                    note.endBeat * 60.0 / snapshot->tempo * sampleRate), noteStart, sampleCount);
-                const auto overlapStart = std::max(blockStart, noteStart);
-                const auto overlapEnd = std::min(blockStart + blockLength, noteEnd);
-                if (overlapStart >= overlapEnd)
-                    continue;
-                const auto durationSeconds =
-                    (note.endBeat - note.startBeat) * 60.0 / snapshot->tempo;
-                for (int sample = overlapStart; sample < overlapEnd; ++sample) {
-                    const auto elapsed = (sample - noteStart) / sampleRate;
-                    const auto value = oscillator(
-                        note.voice, note.pitch, elapsed, durationSeconds) * note.gain * 0.16;
-                    const auto localSample = sample - blockStart;
-                    scratch.addSample(0, localSample, static_cast<float>(
-                        value * std::sqrt((1.0 - note.pan) * 0.5)));
-                    scratch.addSample(1, localSample, static_cast<float>(
-                        value * std::sqrt((1.0 + note.pan) * 0.5)));
-                }
-            }
-            for (int offset = 0; offset < blockLength; ++offset) {
-                auto left = scratch.getSample(0, offset);
-                auto right = scratch.getSample(1, offset);
-                processor.processSample(left, right);
-                buffer.addSample(0, blockStart + offset, left);
-                buffer.addSample(1, blockStart + offset, right);
-            }
-        }
-    }
-    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-            buffer.setSample(channel, sample, std::tanh(buffer.getSample(channel, sample)));
-    juce::MemoryBlock bytes;
-    std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::MemoryOutputStream>(bytes, false);
-    juce::WavAudioFormat format;
-    auto writer = format.createWriterFor(
-        stream,
-        juce::AudioFormatWriterOptions{}.withSampleRate(sampleRate).withNumChannels(2).withBitsPerSample(24));
-    if (!writer || !writer->writeFromAudioSampleBuffer(buffer, 0, sampleCount))
-        return error("wav_render_failed", "JUCE could not render the WAV file");
-    writer.reset();
-    return ok(object({
-        {"file_name", project_.name + ".wav"},
-        {"data_base64", juce::Base64::toBase64(bytes.getData(), bytes.getSize())},
-        {"duration_seconds", seconds},
-    }));
+
+juce::var ReidomEngine::projectVar(const juce::var& selection, bool includeSampleData) const {
+    return serializeProject(project_, selection, editState(), transportVar(), includeSampleData);
 }
 
-juce::var ReidomEngine::projectVar(const juce::var& selection) const {
+juce::var ReidomEngine::serializeProject(const ProjectState& project, juce::var selection,
+    juce::var editing, juce::var transport, bool includeSampleData) const {
     std::vector<juce::var> tracks;
-    for (const auto& track : project_.tracks) {
+    for (const auto& track : project.tracks) {
         std::vector<juce::var> clipIds;
-        for (const auto& clip : project_.clips)
+        for (const auto& clip : project.clips)
             if (clip.trackId == track.id)
                 clipIds.push_back(clip.id);
-        tracks.push_back(object({
+        auto item = object({
             {"track_id", track.id}, {"name", track.name}, {"type", "midi"},
             {"role", track.role}, {"color", track.color}, {"mute", track.mute},
             {"solo", track.solo}, {"arm", track.arm}, {"monitor", track.monitor},
             {"volume", track.volume}, {"pan", track.pan},
-            {"effects", effectSettingsVar(track.effects)},
+            {"gain_fades", reidom::audio::gainFadesVar(track.gainFades)},
+            {"gain_points", reidom::audio::gainPointsVar(track.gainPoints)},
+            {"effects", effectSettingsVar(track.effects)}, {"midi_events",track.midiEvents.clone()},
             {"instrument_ref", track.instrument}, {"clip_ids", array(clipIds)},
-        }));
+        });
+        if (!includeSampleData) {
+            const auto sound = track.soundFont.bank ? track.soundFont : reidom::audio::starterInstrument(track.instrument);
+            if (sound.bank && (track.vst3Instrument.id.isEmpty() || track.vst3Instrument.bypass))
+                item.getDynamicObject()->setProperty("playable_keys", reidom::audio::soundFontKeyMap(sound));
+        }
+        if (track.sampler.source)
+            item.getDynamicObject()->setProperty("sampler", reidom::audio::samplerSoundVar(track.sampler, includeSampleData));
+        if (track.soundFont.bank)
+            item.getDynamicObject()->setProperty("soundfont",reidom::audio::soundFontVar(track.soundFont,includeSampleData));
+        if (track.vst3.id.isNotEmpty())
+            item.getDynamicObject()->setProperty("vst3",vst3Status(track,includeSampleData));
+        if (track.vst3Instrument.id.isNotEmpty())
+            item.getDynamicObject()->setProperty("vst3_instrument",vst3Status(track,includeSampleData,true));
+        if (std::ranges::any_of(track.drumSamples,[](const auto& pad){ return pad.source!=nullptr; }))
+            item.getDynamicObject()->setProperty("drum_samples",reidom::audio::drumSamplesVar(track.drumSamples,includeSampleData));
+        tracks.push_back(std::move(item));
     }
     std::vector<juce::var> clips;
-    for (const auto& clip : project_.clips)
+    for (const auto& clip : project.clips)
         clips.push_back(clipVar(clip));
     return object({
-        {"schema", "reidom-project/v1"}, {"project_id", project_.id},
-        {"name", project_.name}, {"revision", project_.revision},
-        {"editing", editState()},
-        {"key_signature", project_.keySignature},
-        {"tempo_map", array({object({{"start_beats", 0}, {"bpm", project_.transport.tempo}})})},
-        {"time_signatures", array({object({
-            {"start_beats", 0}, {"numerator", 4}, {"denominator", 4},
-        })})},
-        {"transport", transportVar()}, {"tracks", array(tracks)}, {"clips", array(clips)},
-        {"sections", array({
-            object({{"section_id", "section-1"}, {"name", juce::String::fromUTF8("前奏")}, {"start_beats", 0}, {"duration_beats", 8}}),
-            object({{"section_id", "section-2"}, {"name", juce::String::fromUTF8("主歌")}, {"start_beats", 8}, {"duration_beats", 8}}),
-            object({{"section_id", "section-3"}, {"name", juce::String::fromUTF8("副歌")}, {"start_beats", 16}, {"duration_beats", 8}}),
-            object({{"section_id", "section-4"}, {"name", juce::String::fromUTF8("尾奏")}, {"start_beats", 24}, {"duration_beats", 8}}),
-        })},
-        {"markers", array({})}, {"selection", selection},
+        {"schema", "reidom-project/v1"},
+        {"format_version", !project.tempoChanges.empty() || !project.meterChanges.empty() ||
+            std::ranges::any_of(project.tracks, [](const auto& track) {
+                return track.vst3.id.isNotEmpty() || track.vst3Instrument.id.isNotEmpty() || track.soundFont.bank || track.sampler.source ||
+                    std::ranges::any_of(track.drumSamples,[](const auto& pad){return pad.source!=nullptr;});
+            }) ? 3 : 2},
+        {"project_id", project.id},
+        {"name", project.name}, {"revision", project.revision},
+        {"editing", editing},
+        {"master",object({{"volume",project.master.volume},{"mute",project.master.mute}})},
+        {"key_signature", project.keySignature},
+        {"tempo_map", tempoMapVar(project)},
+        {"time_signatures", timeSignaturesVar(project)},
+        {"transport", transport}, {"tracks", array(tracks)}, {"clips", array(clips)},
+        {"sections",project.sections.clone()}, {"markers",project.markers.clone()}, {"chords",project.chords.clone()}, {"selection",selection},
         {"undo_stack", array({})}, {"redo_stack", array({})},
     });
 }
@@ -335,7 +321,7 @@ juce::var ReidomEngine::selectionVar() const {
         {"source", object({{"engine", "juce"}, {"project_id", project_.id}})},
         {"range", object({{"start_beats", project_.selectionStartBeat}, {"end_beats", project_.selectionEndBeat}})},
         {"tempo", project_.transport.tempo},
-        {"time_signature", object({{"numerator", 4}, {"denominator", 4}})},
+        {"time_signature", object({{"numerator",project_.numerator}, {"denominator",project_.denominator}})},
         {"tracks", array(tracks)}, {"selected_note_ids", array(noteIds)},
         {"selected_clip_ids", array(clipIds)}, {"selected_track_ids", array(trackIds)},
     });
@@ -356,21 +342,23 @@ juce::var ReidomEngine::clipVar(const Clip& clip) const {
 
 juce::var ReidomEngine::noteVar(const Note& note, const juce::String& trackId,
                          const juce::String& clipId) {
-    return object({
+    return audio::withPerformance(object({
         {"note_id", note.id}, {"track_id", trackId}, {"clip_id", clipId},
         {"pitch", note.pitch}, {"start_beats", note.start},
-        {"duration_beats", note.duration}, {"velocity", note.velocity},
-    });
+        {"duration_beats", note.duration}, {"velocity", note.velocity}, {"channel",note.channel},
+    }),note.performance);
 }
 
 juce::var ReidomEngine::transportVar() const {
+    const auto beat = playheadBeats_.load();
     return object({
-        {"position", positionFromBeats(playheadBeats_.load())}, {"tempo", project_.transport.tempo},
+        {"position", positionFromBeats(beat)}, {"position_beats",beat}, {"tempo", project_.transport.tempo},
         {"loop", project_.transport.loop}, {"punch", project_.transport.punch},
         {"loop_start_beats", project_.transport.loopStartBeat},
         {"loop_end_beats", project_.transport.loopEndBeat},
         {"metronome", project_.transport.metronome}, {"sync", project_.transport.sync},
         {"playing", playing_.load()}, {"recording", recording_.load()},
+        {"dropped_midi_notes", static_cast<juce::int64>(droppedMidiNotes_.load())},
     });
 }
 
@@ -399,9 +387,11 @@ juce::var ReidomEngine::commandLog() const {
 }
 
 double ReidomEngine::projectEnd() const {
-    double result = 24.0;
+    double result = 1.0;
     for (const auto& clip : project_.clips)
         result = std::max(result, clip.start + clip.duration);
+    for (const auto& section : *project_.sections.getArray())
+        result = std::max(result,doubleProperty(section,"start_beats")+doubleProperty(section,"duration_beats"));
     return result;
 }
 
@@ -423,6 +413,12 @@ void ReidomEngine::assignBool(const juce::var& source, const char* name, bool& d
 void ReidomEngine::pushUndo() {
     undo_.push_back(project_);
     redo_.clear();
+}
+
+void ReidomEngine::clearProjectHistory() {
+    undo_.clear();
+    redo_.clear();
+    log_.clear();
 }
 
 juce::String ReidomEngine::colorForTrack(int index) {

@@ -1,0 +1,15 @@
+{
+  "schema": "orbit-runtime-frontend/v1",
+  "runtime_version": "0.5.5",
+  "entry": "orbit-conversation-svelte.js",
+  "format": "esm",
+  "styles": "embedded",
+  "commit": "f9ed10e9d3808db54b62cd9f885aa41e8df09c8f",
+  "files": {
+    "LICENSE": "862ab3d455212617e0c5b1798a6c1e27572fca6facd98886e814e987c7b9cad4",
+    "NOTICE": "957a7d70c6bf83915961e6fb63f11c6fa4b4f9697b028659fc78b4c41ac40756",
+    "orbit-conversation-svelte.js": "aea6536d5c335b985042b68cac55406d305bf4bdd042f74e902232453befb88f",
+    "README.md": "2ea032726584ae399a61105c06e619be9adbe37c44ecef65f59472db613b4ac2",
+    "THIRD_PARTY_NOTICES.txt": "09c19a283c4ed128fae9f9075844c1188d3c2df1f85d4276439a2101204f9772"
+  }
+}

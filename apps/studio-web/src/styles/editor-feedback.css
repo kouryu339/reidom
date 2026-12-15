@@ -1,0 +1,47 @@
+.metro-needle{transform-origin:12px 17px;transform:rotate(23deg)}
+.control-bar .transport-button[data-transport="metronome"].active:disabled{
+  display:grid;opacity:1;background:transparent;border-color:transparent;color:var(--accent);cursor:default
+}
+.arrangement-row .track-head-controls button[aria-pressed=true]{background:var(--accent);color:var(--chrome-1)}
+.track-head-controls .track-mix-toggle{width:auto;min-width:38px;padding-inline:5px;font-size:12px}
+.track-head-controls .track-sound,.track-head-controls .track-more{width:28px}
+.track-head-controls .track-sound[aria-expanded=true]{color:var(--accent);background:var(--primary-surface)}
+.arrangement-row .track-head-controls button[data-attention=record]{color:var(--red)}
+.arrangement-row .track-head-controls button[data-attention=monitor]{color:var(--accent)}
+.arrangement-row .track-head-controls button[data-control=mute][aria-pressed=true]{background:#725427}
+.arrangement-row .track-head-controls button[aria-pressed=true]:hover{color:white;filter:brightness(.92)}
+.arrangement-row .clip.selected{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--clip-ink) 45%,var(--text))}
+.editor-panel .lower-zone-tabs{background:var(--chrome-0);border-block:1px solid var(--line-soft);gap:8px}
+.editor-panel .editor-actions summary{justify-content:center;gap:6px}
+.editor-panel .editor-actions summary svg{flex:none}
+.editor-panel .editor-actions #close-editor:hover{background:#f8e5e0;color:var(--red)}
+.editor-panel .editor-actions #close-editor{border-inline-start:1px solid var(--line-soft)}
+.editor-panel .roll-writing-tools{gap:6px}
+.editor-panel .roll-length{padding-inline-start:10px;border-inline-start:1px solid var(--line-soft);font-weight:500}
+.editor-panel .editor-tools button[aria-pressed=true]{background:var(--primary-surface);border-color:#9fbfaa}
+@media(prefers-reduced-motion:no-preference){
+  .workspace-rail button,.settings-nav button,.menu-bar summary,.track-identity,.arrangement-row>.arrangement-track-head{
+    transition:background-color .12s ease-out,color .12s ease-out
+  }
+  .studio-dialog[open],.anchored-overlay.is-overlay-open,.arrangement-context-menu:not([hidden]){
+    animation:surface-in .13s ease-out
+  }
+  .dock-panel:not([hidden]),.settings-content>[data-settings-page]:not([hidden]){
+    animation:panel-in .15s ease-out
+  }
+  @keyframes surface-in{from{opacity:.7;translate:0 -3px}}
+  @keyframes panel-in{from{opacity:.65;translate:4px 0}}
+  .transport-cluster>button,.editor-panel .editor-tools button,.editor-actions summary,#close-editor,#add-track{
+    transition:background-color .14s,color .14s,border-color .14s,scale .12s ease-out
+  }
+  :is(.transport-cluster,.editor-tools,.track-head-controls) button:not(:disabled):active,
+  :is(#add-track,#close-editor):not(:disabled):active{scale:.95}
+  .track-head-controls button{transition:background-color .12s,color .12s,border-color .12s,scale .12s}
+  .editor-actions summary svg,#add-track svg{transition:rotate .16s ease-out}
+  .editor-actions details[open]>summary svg{rotate:180deg}
+  #add-track:hover svg{rotate:90deg}
+  .arrangement-row .clip:not(.clip-move-preview){transition:background-color .13s,box-shadow .13s}
+  .arrangement-row .clip>i{transition:opacity .12s}
+  .transport-button.primary svg{animation:transport-enter .16s ease-out}
+  @keyframes transport-enter{from{opacity:.5;scale:.78}to{opacity:1;scale:1}}
+}

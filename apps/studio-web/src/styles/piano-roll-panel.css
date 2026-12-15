@@ -1,0 +1,195 @@
+@import "../features/piano-roll/performance-lane.css";
+
+.center-workspace.editor-open > .editor-panel {
+  border:0;
+  border-radius:0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  container: piano-editor / inline-size;
+  background: var(--chrome-0);
+}
+
+.editor-panel > .lower-zone-tabs {
+  display: grid;
+  grid-template-columns: minmax(112px, 188px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px var(--desk-gutter, 16px);
+  min-height: 48px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--chrome-1);
+}
+
+.editor-identity {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.editor-identity > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-identity .active-track-label {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+}
+
+#editor-track-label {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+#roll-range-warning {
+  color: var(--muted);
+  font-size: 11px;
+}
+#roll-range-warning[data-silent] { color: var(--yellow); font-weight: 650; }
+
+.editor-meta { display: flex; align-items: baseline; gap: 8px; }
+#roll-selection {
+  flex: none;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--line);
+  color: #165479;
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+#roll-chord {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--line);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 650;
+}
+#roll-chord[data-unrecognized] { color: var(--muted); font-weight: 500; }
+
+.editor-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.roll-writing-tools, .roll-selection-tools, .roll-length {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.roll-writing-tools { flex-wrap:wrap; max-inline-size:100%; }
+.custom-note-length { color:var(--text); background:var(--slot); border:1px solid var(--line); border-radius:var(--radius-control, 5px); min-height:var(--control-height, 32px); inline-size:5.2rem; padding-inline:8px; font-variant-numeric:tabular-nums; }
+.draft-note-length { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.roll-length { gap: 6px; padding-inline-start: 4px; font-size: 12px; color: var(--muted); }
+.roll-selection-tools:has(#roll-quantize:not([hidden])) {
+  border-inline-start: 1px solid var(--line-soft);
+  padding-inline-start: 8px;
+}
+
+.editor-tools :is(button,select),
+.editor-actions :is(button,summary) {
+  min-height: var(--control-height, 32px);
+  padding: 0 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.editor-actions { display: flex; align-items: center; gap: 6px; justify-self: end; }
+.editor-actions button { background: var(--chrome-1); }
+.editor-tools button[aria-pressed="true"] { background: var(--primary-surface); color: var(--accent); border-color: var(--accent); }
+.editor-actions summary {
+  display: flex; align-items: center; gap: 3px;
+  border-radius: var(--control-radius);
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+.editor-actions summary::-webkit-details-marker { display: none; }
+.editor-actions details[open] > summary, .editor-actions summary:hover { background: var(--chrome-2); color: var(--text); }
+.roll-tool-menu button[aria-pressed="true"] { background: var(--primary-surface); color: var(--accent); }
+.roll-tool-menu label { display: grid; gap: 4px; padding: 4px 8px; font-size: 12px; color: var(--muted); }
+.roll-tool-menu select { min-height: var(--control-height); border-radius: var(--control-radius); }
+
+:is(#note-operations, #close-editor) {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  padding: 0;
+}
+.editor-actions svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+#note-operations { border-color: transparent; color: var(--muted); }
+#note-operations svg { width: 14px; height: 14px; fill: currentColor; }
+#roll-quantize:not(:disabled) { background: var(--primary-surface); color: var(--accent); }
+#close-editor { color: var(--muted); border-color: transparent; margin-inline-start: 2px; }
+#piano-roll:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.editor-panel #piano-roll[data-tool="pick"] { cursor: pointer; }
+.editor-panel #piano-roll:is([data-tool="seek"],[data-seeking]) { cursor: ew-resize; }
+.editor-panel #piano-roll[data-tool="pan"] { cursor: grab; }
+.editor-panel #piano-roll[data-tool="panning"] { cursor: grabbing; }
+.editor-panel #piano-roll { min-height: 0; }
+.roll-stage { position: relative; min-height: 0; min-width: 0; overflow: hidden; }
+.drum-steps-open .roll-stage { display: none; }
+#roll-playhead {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 1px;
+  background: var(--playhead);
+  pointer-events: none;
+}
+#roll-playhead::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -4px;
+  width: 9px;
+  height: 7px;
+  background: inherit;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+@container piano-editor (max-width: 680px) {
+  .editor-panel > .lower-zone-tabs { padding-block:5px;row-gap:4px }
+  [data-edit-mode="manual"] .editor-panel > .lower-zone-tabs { grid-template-columns: minmax(0, 1fr) auto; }
+  [data-edit-mode="manual"] .editor-tools { grid-area: 2 / 1 / auto / -1; padding-block-start: 7px; border-block-start: 1px solid var(--line-soft); }
+  [data-edit-mode="manual"] .editor-actions { grid-area: 1 / 2; }
+}
+@container piano-editor (max-width: 420px) {
+  [data-edit-mode="ai"] .editor-panel > .lower-zone-tabs { grid-template-columns: minmax(0, 1fr) auto; }
+  [data-edit-mode="ai"] .editor-tools { grid-area: 2 / 1 / auto / -1; }
+  [data-edit-mode="ai"] .editor-actions { grid-area: 1 / 2; }
+}
+
+#roll-snap[aria-pressed="true"] { color: var(--accent); border-color: currentColor; }
+[data-edit-mode="ai"] :is(.roll-selection-tools, .roll-writing-tools),
+.editor-panel.drum-steps-open :is(.roll-writing-tools, .roll-selection-tools, [data-roll-menu="reference"], [data-view]) { display: none; }
+#roll-drum-steps[aria-pressed="true"] { color: var(--accent); }
+#piano-roll[hidden], #drum-step-panel[hidden], #roll-drum-steps[hidden], #note-operations[hidden] { display: none; }
+#drum-step-panel { min-height: 0; min-width: 0; overflow: auto; padding: 10px 12px; background: #101915; }
+.drum-page { display: flex; gap: 10px; align-items: baseline; margin-block-end: 10px; }
+.drum-page button, .drum-step-row button { min-height: 27px; font-size: 11px; }
+.drum-step-list { display: grid; gap: 4px; }
+.drum-step-row {
+  display: grid;
+  grid-template-columns: 3rem repeat(var(--steps), minmax(26px, 1fr));
+  gap: 3px;
+  align-items: center;
+}
+.drum-step-row strong { font-size: 11px; }
+.drum-step-row button { min-width: 0; padding: 2px; }
+.drum-step-row button[data-group-start] { border-inline-start-color: var(--accent); }
+.drum-step-row [data-drum-sample] { text-align: start; padding-inline: 6px; }
+.drum-step-row button[aria-pressed="true"] { background: var(--accent); color: #15221c; }

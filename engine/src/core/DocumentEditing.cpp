@@ -1,5 +1,7 @@
 #include "ReidomEngine.h"
+#include "ProjectTiming.h"
 #include <algorithm>
+#include "SongStructure.h"
 #include <cmath>
 #include <set>
 
@@ -7,28 +9,76 @@ namespace reidom::engine {
 namespace {
 void require(bool condition, const juce::String& message) { if (!condition) throw message; }
 
+void writeProjection(const juce::File& file, const juce::String& content) {
+    if (file.loadFileAsString() == content) return;
+    juce::TemporaryFile temporary(file);
+    require(temporary.getFile().replaceWithText(content) && temporary.overwriteTargetFileWithTemporary(),
+        "Cannot publish " + file.getFileName());
+}
+
 juce::var rule(const char* type, double minimum = 0, double maximum = 100000) {
     return object({{"type", type}, {"minimum", minimum}, {"maximum", maximum}});
 }
+juce::var instrumentChoices() {
+    auto choices = reidom::audio::starterInstrumentIds();
+    for (const auto* name : {"piano", "lead", "guitar", "bass", "pad", "drums", "sampler", "soundfont"})
+        choices.add(juce::var(name));
+    return juce::var(choices);
+}
 juce::var schemaFor(const juce::String& target) {
-    if (target == "song") return object({{"name", rule("string", 1, 120)}, {"tempo", rule("number", 20, 300)}});
+    if (target == "soundfont") return object({{"pack_id",rule("string",1,128)},{"preset",rule("integer",0,16511)}});
+    if (target == "master") return object({{"volume",rule("number",0,1.5)},{"mute",rule("boolean")}});
+    if (target == "eq") return object({{"enabled",rule("boolean")},{"low_gain_db",rule("number",-12,12)},{"mid_gain_db",rule("number",-12,12)},{"high_gain_db",rule("number",-12,12)}});
+    if (target == "compressor") return object({{"enabled",rule("boolean")},{"threshold_db",rule("number",-48,0)},{"ratio",rule("number",1,12)}});
+    if (target == "delay") return object({{"enabled",rule("boolean")},{"time_ms",rule("number",20,1500)},{"feedback",rule("number",0,0.82)},{"mix",rule("number",0,0.65)}});
+    if (target == "reverb") return object({{"enabled",rule("boolean")},{"room_size",rule("number",0,1)},{"mix",rule("number",0,0.65)}});
+    if (target == "effects") {
+        auto fields = object({});
+        for (const auto* effect : {"eq","compressor","delay","reverb"})
+            fields.getDynamicObject()->setProperty(effect,object({{"type","object"},{"properties",schemaFor(effect)}}));
+        return fields;
+    }
+    if (target == "song") return object({
+        {"name",rule("string",1,120)},{"tempo",rule("number",20,300)},{"numerator",rule("integer",1,32)},{"denominator",rule("integer",1,32)},
+        {"tempo_map",object({{"type","array"},{"description","Ordered [{start_beats,bpm}], starting at beat 0, maximum 512"}})},
+        {"time_signatures",object({{"type","array"},{"description","Ordered [{start_beats,numerator,denominator}], starting at beat 0; every change is at a bar boundary, maximum 512"}})},
+        {"key_signature",object({{"type","string"},{"enum",songKeyOptions()}})},{"master",object({{"type","object"},{"properties",schemaFor("master")}})}});
+    if (target == "sections" || target == "markers" || target == "chords") {
+        auto definition = object({{"id",rule("string",1,80)},{"name",rule("string",1,target == "chords" ? 32 : 80)},{"start_beats",rule("number")}});
+        if (target != "markers") definition.getDynamicObject()->setProperty("duration_beats",rule("number",0.03125));
+        return definition;
+    }
+    if (target == "vibrato") return object({{"rate_hz",rule("number",1,12)},
+        {"delay_ms",rule("number",0,5000)},{"depth_cents",rule("number",0,100)}});
+    if (target == "performance") return object({
+        {"legato",rule("boolean")},{"glide_ms",rule("number",0,1000)},{"gate",rule("number",.1,1)},
+        {"sustain_beats",rule("number",0,8)},{"expression",rule("array")},{"pitch_bend",rule("array")},
+        {"modulation",rule("array")},{"aftertouch",rule("array")},
+        {"vibrato",object({{"type","object"},{"properties",schemaFor("vibrato")}})}});
     if (target == "tracks") return object({
         {"id", rule("string", 1, 80)}, {"name", rule("string", 1, 80)},
-        {"instrument", object({{"type", "string"}, {"enum", array({"piano", "lead", "guitar", "bass", "pad", "drums"})}})},
+        {"instrument", object({{"type", "string"}, {"enum", instrumentChoices()}})},
+        {"soundfont",object({{"type","object"},{"properties",schemaFor("soundfont")},
+            {"description","Installed pack_id and preset together; use instrument soundfont. No paths or embedded data."}})},
         {"volume", rule("number", 0, 1.5)}, {"pan", rule("number", -1, 1)},
-        {"mute", rule("boolean")}, {"solo", rule("boolean")}});
+        {"mute", rule("boolean")}, {"solo", rule("boolean")},
+        {"gain_fades", rule("array")},
+        {"gain_points", rule("array")},
+        {"effects",object({{"type","object"},{"properties",schemaFor("effects")}})}});
     if (target == "clips") return object({
         {"id", rule("string", 1, 80)}, {"track_id", rule("string", 1, 80)}, {"name", rule("string", 1, 80)},
         {"start_beats", rule("number")}, {"duration_beats", rule("number", 0.03125)}, {"notes", rule("array")}});
     return object({{"id", rule("string", 1, 80)}, {"pitch", rule("integer", 0, 127)},
-        {"velocity", rule("integer", 1, 127)}, {"start_beats", rule("number")},
+        {"performance",object({{"type","object"},{"properties",schemaFor("performance")}})},
+        {"velocity", rule("integer", 1, 127)}, {"channel",rule("integer",1,16)}, {"start_beats", rule("number")},
         {"duration_beats", rule("number", 0.03125)}});
 }
 
 void check(const juce::var& value, const juce::String& target, bool complete) {
-    require(value.isObject(), target + ": expected object");
+    const auto* fields = value.getDynamicObject();
+    require(fields != nullptr, target + ": expected object");
     const auto schema = schemaFor(target);
-    for (const auto& field : value.getDynamicObject()->getProperties()) {
+    for (const auto& field : fields->getProperties()) {
         const auto name = field.name.toString();
         const auto definition = property(schema, name.toRawUTF8());
         require(!definition.isVoid(), target + "/" + name + ": unknown field");
@@ -39,8 +89,9 @@ void check(const juce::var& value, const juce::String& target, bool complete) {
             const auto length = item.toString().length();
             require(length >= doubleProperty(definition, "minimum", 1) && length <= doubleProperty(definition, "maximum", 80), name + ": invalid length");
             const auto choices = property(definition, "enum");
-            if (choices.isArray()) require(choices.getArray()->contains(item), "unsupported instrument");
-        } else if (type == "boolean") require(item.isBool(), name + ": expected boolean");
+            if (choices.isArray()) require(choices.getArray()->contains(item), name + ": unsupported value");
+        } else if (type == "object") check(item,name,false);
+        else if (type == "boolean") require(item.isBool(), name + ": expected boolean");
         else if (type == "array") require(item.isArray() && item.getArray()->size() <= 16384, name + ": expected array, max 16384");
         else {
             require(item.isInt() || item.isInt64() || item.isDouble(), name + ": expected number");
@@ -50,16 +101,23 @@ void check(const juce::var& value, const juce::String& target, bool complete) {
         }
     }
     if (complete) {
-        auto required = target == "tracks" ? juce::StringArray{"id", "name", "instrument"} :
+        auto required = (target == "sections" || target == "chords") ? juce::StringArray{"id","name","start_beats","duration_beats"} :
+            target == "markers" ? juce::StringArray{"id","name","start_beats"} :
+            target == "tracks" ? juce::StringArray{"id", "name", "instrument"} :
             target == "clips" ? juce::StringArray{"id", "track_id", "name", "start_beats", "duration_beats", "notes"} :
             juce::StringArray{"id", "pitch", "velocity", "start_beats", "duration_beats"};
         for (const auto& key : required) require(!property(value, key.toRawUTF8()).isVoid(), target + "/" + key + ": required");
     }
 }
 
-void merge(juce::var& destination, const juce::var& fields) {
-    for (const auto& field : fields.getDynamicObject()->getProperties())
-        destination.getDynamicObject()->setProperty(field.name, field.value.clone());
+void merge(juce::DynamicObject& destination, const juce::DynamicObject& fields) {
+    for (const auto& field : fields.getProperties()) {
+        auto* existing = destination.getProperty(field.name).getDynamicObject();
+        const auto* nested = field.value.getDynamicObject();
+        // Merge JSON objects by key; arrays (including timing maps) are replacement values.
+        if (existing && nested && field.name.toString() != "performance") merge(*existing, *nested);
+        else destination.setProperty(field.name, field.value.clone());
+    }
 }
 }
 
@@ -72,31 +130,52 @@ juce::var ReidomEngine::editMode(const juce::var& request) {
     const auto mode = stringProperty(request, "mode");
     if (mode != "manual" && mode != "ai") return error("invalid_mode", "Expected manual or ai");
     if (recording_.load()) return error("recording_active", "Stop recording before switching mode");
-    if (manualEditing_ != (mode == "manual")) { manualEditing_ = mode == "manual"; ++editEpoch_; }
+    if (manualEditing_ != (mode == "manual")) {
+        if (mode=="ai") closeVst3Editors();
+        manualEditing_ = mode == "manual"; ++editEpoch_;
+        previewNote_.store(nullptr);
+    }
     return ok(snapshotBundle());
 }
 
 juce::var ReidomEngine::document() const {
-    const auto selection = selectionVar();
+    return document(project_, editEpoch_, manualEditing_);
+}
+
+juce::var ReidomEngine::document(const ProjectState& project, int64_t epoch, bool manual) {
+    const auto ids = [](const auto& values) {
+        return array(std::vector<juce::var>(values.begin(), values.end()));
+    };
     std::vector<juce::var> tracks, clips;
-    for (const auto& track : project_.tracks) tracks.push_back(object({
+    for (const auto& track : project.tracks) {
+        auto item = object({
         {"id", track.id}, {"name", track.name}, {"instrument", track.instrument},
-        {"volume", track.volume}, {"pan", track.pan}, {"mute", track.mute}, {"solo", track.solo}}));
-    for (const auto& clip : project_.clips) {
+        {"volume", track.volume}, {"pan", track.pan}, {"mute", track.mute}, {"solo", track.solo},
+        {"gain_fades",reidom::audio::gainFadesVar(track.gainFades)},
+        {"gain_points",reidom::audio::gainPointsVar(track.gainPoints)}, {"effects",effectSettingsVar(track.effects)}});
+        if (track.soundFont.packId.isNotEmpty())
+            item.getDynamicObject()->setProperty("soundfont",object({{"pack_id",track.soundFont.packId},{"preset",track.soundFont.packPreset}}));
+        tracks.push_back(item);
+    }
+    for (const auto& clip : project.clips) {
         std::vector<juce::var> notes;
-        for (const auto& note : clip.notes) notes.push_back(object({{"id", note.id}, {"pitch", note.pitch},
-            {"velocity", note.velocity}, {"start_beats", note.start}, {"duration_beats", note.duration}}));
+        for (const auto& note : clip.notes) notes.push_back(audio::withPerformance(object({{"id", note.id}, {"pitch", note.pitch},
+            {"velocity", note.velocity}, {"channel",note.channel}, {"start_beats", note.start}, {"duration_beats", note.duration}}),note.performance));
         clips.push_back(object({{"id", clip.id}, {"track_id", clip.trackId}, {"name", clip.name},
             {"start_beats", clip.start}, {"duration_beats", clip.duration}, {"notes", array(notes)}}));
     }
-    return object({{"schema", "reidom-edit-document/v1"}, {"project_id", project_.id},
-        {"revision", project_.revision}, {"edit_epoch", editEpoch_}, {"mode", manualEditing_ ? "manual" : "ai"},
+    return object({{"schema", "reidom-edit-document/v1"}, {"project_id", project.id},
+        {"revision", project.revision}, {"edit_epoch", epoch}, {"mode", manual ? "manual" : "ai"},
         {"selection", object({
-            {"track_ids", property(selection, "selected_track_ids")},
-            {"clip_ids", property(selection, "selected_clip_ids")},
-            {"note_ids", property(selection, "selected_note_ids")},
-            {"range", property(selection, "range")}})},
-        {"song", object({{"name", project_.name}, {"tempo", project_.transport.tempo}, {"tracks", array(tracks)}, {"clips", array(clips)}})}});
+            {"track_ids", ids(project.selectedTrackIds)},
+            {"clip_ids", ids(project.selectedClipIds)},
+            {"note_ids", ids(project.selectedNoteIds)},
+            {"range", object({{"start_beats", project.selectionStartBeat}, {"end_beats", project.selectionEndBeat}})}})},
+        {"song", object({{"name",project.name},{"tempo",project.transport.tempo},{"numerator",project.numerator},{"denominator",project.denominator},
+            {"tempo_map",tempoMapVar(project)},{"time_signatures",timeSignaturesVar(project)},
+            {"key_signature",project.keySignature},
+            {"master",object({{"volume",project.master.volume},{"mute",project.master.mute}})},
+            {"sections",project.sections.clone()},{"markers",project.markers.clone()},{"chords",project.chords.clone()},{"tracks",array(tracks)},{"clips",array(clips)}})}});
 }
 
 void ReidomEngine::publishDocument() const {
@@ -104,47 +183,97 @@ void ReidomEngine::publishDocument() const {
     if (directory.isEmpty()) return;
     const juce::File root(directory);
     require(root.createDirectory().wasOk(), "Cannot create project document directory");
-    const auto current = root.getChildFile("current.json");
-    const auto content = juce::JSON::toString(document(), false);
-    if (current.loadFileAsString() != content) {
-        juce::TemporaryFile temporary(current);
-        require(temporary.getFile().replaceWithText(content) && temporary.overwriteTargetFileWithTemporary(), "Cannot publish current.json");
-    }
-    const auto schemaPath = root.getChildFile("schema.json");
-    if (!schemaPath.existsAsFile()) {
-        require(schemaPath.replaceWithText(juce::JSON::toString(object({
-            {"song", schemaFor("song")}, {"tracks", schemaFor("tracks")},
-            {"clips", schemaFor("clips")}, {"notes", schemaFor("notes")}}), false)), "Cannot publish schema.json");
-    }
+    writeProjection(root.getChildFile("schema.json"), juce::JSON::toString(object({
+        {"song", schemaFor("song")}, {"tracks", schemaFor("tracks")},
+        {"clips",schemaFor("clips")},{"notes",schemaFor("notes")},{"sections",schemaFor("sections")},
+        {"markers",schemaFor("markers")},{"chords",schemaFor("chords")}}),false));
+    writeProjection(root.getChildFile("current.json"), juce::JSON::toString(document(), false));
+}
+
+bool ReidomEngine::authorizedAgent(const juce::var& request) const {
+    const auto token = stringProperty(request, "_connection_token");
+    const auto length = agentToken_.getNumBytesAsUTF8();
+    if (length != 64 || token.getNumBytesAsUTF8() != length) return false;
+    unsigned difference = 0;
+    for (size_t i = 0; i < length; ++i)
+        difference |= static_cast<unsigned char>(token.toRawUTF8()[i] ^ agentToken_.toRawUTF8()[i]);
+    return difference == 0;
 }
 
 juce::var ReidomEngine::editDocument(const juce::var& request) {
+    const auto external = boolProperty(request, "_external");
+    if (external && !authorizedAgent(request))
+        return error("connection_inactive", "Reidom is not reachable with these connection credentials");
     if (manualEditing_) return error("manual_edit_active", "AI writing is blocked during manual editing. Do not retry until user finishes.");
-    if (stringProperty(request, "project_id") != project_.id ||
-        static_cast<int64_t>(doubleProperty(request, "expected_revision", -1)) != project_.revision ||
-        static_cast<int64_t>(doubleProperty(request, "edit_epoch", -1)) != editEpoch_)
-        return error("revision_conflict", "Read current.json again: project, revision or edit epoch changed");
+    if (project_.transport.recording) return error("recording_active", "Stop recording before changing the project");
+    if (external && stringProperty(request, "project_id") != project_.id) return editLibraryProject(request);
     const auto commandId = stringProperty(request, "request_id");
-    if (commandId.isEmpty()) return error("request_id_required", "request_id is required");
     const auto duplicate = std::find_if(log_.begin(), log_.end(), [&](const auto& entry) { return entry.idempotencyKey == commandId; });
     if (duplicate != log_.end()) return error("duplicate_request", "This request_id already committed; read current.json");
+    ProjectState next;
+    const auto plan = applyDocumentChanges(project_, request, editEpoch_, next);
+    if (!boolProperty(plan, "ok") || !boolProperty(property(plan, "result"), "applied")) return plan;
+    const auto before = project_;
+    project_ = std::move(next);
+    try { publishDocument(); }
+    catch (const juce::String& failure) {
+        project_ = before;
+        return error("publication_failed", failure);
+    }
+    if (external) {
+        const auto saved = saveLibrary(property(exportProject(), "result"), object({
+            {"command_id", commandId}, {"reason", stringProperty(request, "reason")},
+            {"base_revision", before.revision}, {"result_revision", project_.revision},
+        }));
+        if (!boolProperty(saved, "ok")) {
+            project_ = before;
+            try { publishDocument(); }
+            catch (const juce::String& failure) { juce::Logger::writeToLog(failure); }
+            return saved;
+        }
+        property(plan, "result").getDynamicObject()->setProperty("target", "live");
+        property(plan, "result").getDynamicObject()->setProperty("index_updated", boolProperty(property(saved, "result"), "index_updated"));
+    }
+    undo_.push_back(before); redo_.clear(); rebuildAudioSnapshot();
+    log_.push_back({commandId, commandId, external ? "mcp" : "ai", "document.edit", stringProperty(request, "reason"), before.revision, project_.revision});
+    return plan;
+}
+
+juce::var ReidomEngine::applyDocumentChanges(const ProjectState& project, const juce::var& request,
+                                              int64_t epoch, ProjectState& result) {
+    const auto mode = stringProperty(request, "mode", "commit");
+    if (mode != "validate" && mode != "commit") return error("invalid_mode", "Use validate or commit");
+    if (stringProperty(request, "project_id") != project.id ||
+        doubleProperty(request, "expected_revision", -1) != static_cast<double>(project.revision) ||
+        doubleProperty(request, "edit_epoch", -1) != static_cast<double>(epoch))
+        return error("revision_conflict", "Read the target project again: project, revision or edit epoch changed");
+    if (stringProperty(request, "request_id").isEmpty())
+        return error("request_id_required", "request_id is required");
     const auto changes = property(request, "changes");
     if (!changes.isArray() || changes.getArray()->isEmpty() || changes.getArray()->size() > 128)
         return error("invalid_changes", "changes requires 1..128 operations");
-    auto song = property(document(), "song").clone();
+    auto song = property(document(project, epoch, false), "song");
+    std::set<juce::String> bindFonts;
+    bool initialTempo=false, initialMeter=false, tempoMap=false, meterMap=false;
     try {
         for (const auto& change : *changes.getArray()) {
-            require(change.isObject(), "change must be object");
-            for (const auto& field : change.getDynamicObject()->getProperties())
+            const auto* operation = change.getDynamicObject();
+            require(operation != nullptr, "change must be object");
+            for (const auto& field : operation->getProperties())
                 require(juce::StringArray{"op", "target", "clip_id", "fields", "items", "ids"}.contains(field.name.toString()), "unknown change field " + field.name.toString());
             const auto target = stringProperty(change, "target");
             const auto op = stringProperty(change, "op");
             if (target == "song") {
                 require(op == "merge", "song only supports merge");
-                check(property(change, "fields"), "song", false);
-                merge(song, property(change, "fields")); continue;
+                const auto fields = property(change, "fields");
+                check(fields, "song", false);
+                initialTempo |= !property(fields,"tempo").isVoid();
+                initialMeter |= !property(fields,"numerator").isVoid() || !property(fields,"denominator").isVoid();
+                tempoMap |= !property(fields,"tempo_map").isVoid();
+                meterMap |= !property(fields,"time_signatures").isVoid();
+                merge(*song.getDynamicObject(), *fields.getDynamicObject()); continue;
             }
-            require(target == "tracks" || target == "clips" || target == "notes", "unknown target");
+            require(target == "tracks" || target == "clips" || target == "notes" || target == "sections" || target == "markers" || target == "chords", "unknown target");
             auto collection = property(song, target.toRawUTF8());
             if (target == "notes") {
                 auto clips = property(song, "clips");
@@ -164,12 +293,35 @@ juce::var ReidomEngine::editDocument(const juce::var& request) {
                 if (op == "remove") { require(item.isString() && index >= 0, "Unknown remove id " + id); items->remove(index); }
                 else {
                     check(item, target, index < 0);
-                    if (index < 0) items->add(item.clone()); else merge(items->getReference(index), item);
+                    if (target == "tracks") {
+                        const auto font = property(item,"soundfont");
+                        const auto instrument = stringProperty(item,"instrument");
+                        if (font.isObject()) {
+                            require(stringProperty(font,"pack_id").isNotEmpty() && !property(font,"preset").isVoid(),
+                                "soundfont requires pack_id and preset");
+                            require(instrument.isEmpty() || instrument=="soundfont","Expected instrument soundfont");
+                            bindFonts.insert(id);
+                        } else if (instrument.isNotEmpty() && instrument!="soundfont") bindFonts.erase(id);
+                    }
+                    if (index < 0) items->add(item.clone());
+                    else merge(*items->getReference(index).getDynamicObject(), *item.getDynamicObject());
                 }
             }
         }
-        ProjectState next = project_;
+        ProjectState next = project;
         next.name = stringProperty(song, "name"); next.transport.tempo = doubleProperty(song, "tempo");
+        next.keySignature = stringProperty(song,"key_signature",project.keySignature);
+        next.master.volume=doubleProperty(property(song,"master"),"volume",1);
+        next.master.mute=boolProperty(property(song,"master"),"mute");
+        next.numerator = intProperty(song,"numerator",4); next.denominator = intProperty(song,"denominator",4);
+        require(!(initialTempo && tempoMap) && !(initialMeter && meterMap), "Use either initial timing fields or the corresponding full map, not both");
+        if (auto failure = readProjectTiming(tempoMap ? property(song,"tempo_map") : juce::var{},
+                meterMap ? property(song,"time_signatures") : juce::var{},next)) throw *failure;
+        next.sections = property(song,"sections").clone(); next.markers = property(song,"markers").clone();
+        next.chords = property(song,"chords").clone();
+        if (auto failure = validateSections(next.sections)) throw *failure;
+        if (auto failure = validateMarkers(next.markers)) throw *failure;
+        if (auto failure = validateChords(next.chords)) throw *failure;
         next.tracks.clear(); next.clips.clear();
         next.selectedTrackIds.clear(); next.selectedClipIds.clear(); next.selectedNoteIds.clear();
         auto tracks = property(song, "tracks"), clips = property(song, "clips");
@@ -180,11 +332,30 @@ juce::var ReidomEngine::editDocument(const juce::var& request) {
             const auto id = stringProperty(item, "id");
             require(trackIds.insert(id).second, "Duplicate track id");
             Track track;
-            if (const auto* previous = findTrack(id)) track = *previous;
-            else track.color = colorForTrack(static_cast<int>(next.tracks.size()));
+            const auto previous = std::ranges::find(project.tracks, id, &Track::id);
+            if (previous != project.tracks.end()) track = *previous;
+            else {
+                track.color = colorForTrack(static_cast<int>(next.tracks.size()));
+                track.role = stringProperty(item, "instrument");
+            }
             track.id = id; track.name = stringProperty(item, "name"); track.instrument = stringProperty(item, "instrument");
-            track.role = track.instrument; track.volume = doubleProperty(item, "volume", 0.85); track.pan = doubleProperty(item, "pan");
+            if (track.instrument == "sampler") require(track.sampler.source != nullptr, "A WAV sample must be attached manually");
+            else track.sampler = {};
+            if (track.instrument!="drums" && track.instrument!="drum-kit") track.drumSamples = {};
+            if (bindFonts.contains(id)) {
+                require(track.instrument=="soundfont","Set instrument to soundfont when binding a pack");
+                if (auto failure=reidom::audio::readSoundFont(property(item,"soundfont"),track.soundFont))
+                    throw id + ": " + *failure;
+            } else if (track.instrument=="soundfont")
+                require(track.soundFont.bank!=nullptr,"Supply soundfont.pack_id and soundfont.preset");
+            else track.soundFont={};
+            track.volume = doubleProperty(item, "volume", 0.85); track.pan = doubleProperty(item, "pan");
             track.mute = boolProperty(item, "mute"); track.solo = boolProperty(item, "solo");
+            readEffectSettings(track.effects,property(item,"effects"));
+            if (const auto fades = property(item, "gain_fades"); !fades.isVoid())
+                if (auto failure = reidom::audio::readGainFades(fades, track.gainFades)) throw *failure;
+            if (const auto points = property(item, "gain_points"); !points.isVoid())
+                if (auto failure = reidom::audio::readGainPoints(points, track.gainPoints)) throw *failure;
             next.tracks.push_back(track);
         }
         for (const auto& item : *clips.getArray()) {
@@ -197,19 +368,23 @@ juce::var ReidomEngine::editDocument(const juce::var& request) {
             for (const auto& value : *notes.getArray()) {
                 check(value, "notes", true);
                 Note note{stringProperty(value, "id"), intProperty(value, "pitch"), doubleProperty(value, "start_beats"), doubleProperty(value, "duration_beats"), intProperty(value, "velocity")};
+                note.channel = intProperty(value,"channel",1);
+                if (auto failure = audio::readPerformance(property(value,"performance"),note.performance))
+                    require(false,*failure);
                 require(noteIds.insert(note.id).second && noteIds.size() <= 65536, "Duplicate note id or note budget exceeded");
                 require(note.start >= clip.start && note.start < clip.start + clip.duration, "Note start is outside clip; use absolute beats");
                 clip.notes.push_back(note);
             }
             next.clips.push_back(clip);
         }
-        const auto before = project_;
-        next.revision = project_.revision + 1;
-        project_ = std::move(next);
-        try { publishDocument(); } catch (...) { project_ = before; throw; }
-        undo_.push_back(before); redo_.clear(); rebuildAudioSnapshot();
-        log_.push_back({commandId, commandId, "ai", "document.edit", stringProperty(request, "reason"), before.revision, project_.revision});
-        return ok(object({{"project_id", project_.id}, {"revision", project_.revision}, {"edit_epoch", editEpoch_}, {"applied", true}}));
+        if (mode == "validate")
+            return ok(object({{"project_id", project.id}, {"revision", project.revision},
+                {"edit_epoch", epoch}, {"validated", true}, {"applied", false}}));
+        if (project.revision >= 9007199254740990LL)
+            return error("revision_limit", "Project revision is at the supported limit");
+        next.revision = project.revision + 1;
+        result = std::move(next);
+        return ok(object({{"project_id", project.id}, {"revision", result.revision}, {"edit_epoch", epoch}, {"applied", true}}));
     } catch (const juce::String& failure) {
         return error("document_rejected", failure + "; batch not saved, revision unchanged");
     }

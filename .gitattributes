@@ -1,0 +1,2 @@
+# Preserve the exact upstream bytes verified by the vendored manifest.
+apps/studio-web/vendor/orbit-runtime/conversation-svelte/** -text

@@ -1,0 +1,17 @@
+[
+  {
+    "id": "freepats.ydp-grand-20160804",
+    "family": "piano",
+    "label": "Disklavier Grand",
+    "preset": 0,
+    "credits": "Zenph Studios · Dr. Mikhail Krishtal · FreePats",
+    "license": "CC BY 3.0",
+    "source": "https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html",
+    "url": "https://freepats.zenvoid.org/Piano/YDP-GrandPiano/YDP-GrandPiano-SF2-20160804.tar.bz2",
+    "archive_entry": "YDP-GrandPiano-SF2-20160804/YDP-GrandPiano-20160804.sf2",
+    "archive_bytes": 36737684,
+    "archive_sha256": "d243dc3e182a60df2a16e92828c1821cf3eb5748b45e2e2bdcfa9cf7af056026",
+    "file_bytes": 118398836,
+    "file_sha256": "8757076aecf80abdad1e8f8f6168370399b06f94481796986e6e75ceca09ad21"
+  }
+]

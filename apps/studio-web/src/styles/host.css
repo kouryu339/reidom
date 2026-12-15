@@ -1,0 +1,7 @@
+[data-no-save] :is(.project-save-state,#save-project),[data-no-audio] .sound-picker [data-preview],
+[data-fixed-mode] :is(#undo-command,#redo-command,#project-edit-history) { display:none !important }
+[data-studio-host] #app-shell { --rail-width:0px }
+[data-studio-host] :is(#workspace-rail,#project-dock,#copilot-pane,#config-menu,#connect-agent,#system-settings,#open-recent-projects,#open-project,#new-project,#mock-midi,#open-midi-project,#view-library,#view-practice,#export-wav,#command-palette,[data-transport="recording"],.project-switcher svg),
+[data-studio-host="viewer"] :is(#save-project,#edit-mode,#empty-add-track,#empty-import-midi,.project-save-state),
+[data-fixed-mode] #edit-mode,[data-no-audio] [data-transport="play"] { display:none !important }
+[data-studio-host] .project-switcher:disabled { opacity:1;cursor:default }

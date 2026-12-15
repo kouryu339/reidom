@@ -7,18 +7,21 @@ from typing import Any
 
 
 class RuntimeHostError(RuntimeError):
-    pass
+    def __init__(self, message: str, code: str = "engine_unavailable"):
+        super().__init__(message)
+        self.code = code
 
 
 class RuntimeHostClient:
     """Compatibility name for the JUCE engine command client."""
 
-    def __init__(self, endpoint: str):
+    def __init__(self, endpoint: str, *, token: str = ""):
         host, separator, port = endpoint.rpartition(":")
         if not separator or not host or not port.isdigit():
             raise ValueError(f"invalid JUCE engine endpoint: {endpoint}")
         self.host = host
         self.port = int(port)
+        self.token = token
 
     @classmethod
     def from_tool_context(cls, ctx: Any) -> RuntimeHostClient:
@@ -87,9 +90,12 @@ class RuntimeHostClient:
         del project_id, include_snapshots
         return self._request({"method": "history.get"})
 
-    def _request(self, request: dict[str, Any]) -> dict[str, Any]:
+    def _request(self, request: dict[str, Any], *, timeout: float = 10) -> dict[str, Any]:
+        if self.token:
+            request = {**request, "_token": self.token}
         try:
             with socket.create_connection((self.host, self.port), timeout=10) as connection:
+                connection.settimeout(timeout)
                 connection.sendall(json.dumps(request).encode("utf-8") + b"\n")
                 connection.shutdown(socket.SHUT_WR)
                 chunks: list[bytes] = []
@@ -108,7 +114,8 @@ class RuntimeHostClient:
             result = response.get("result")
             return result if isinstance(result, dict) else {}
         error = response.get("error") or {}
-        raise RuntimeHostError(str(error.get("message") or "JUCE engine rejected the request"))
+        raise RuntimeHostError(str(error.get("message") or "JUCE engine rejected the request"),
+                               str(error.get("code") or "engine_rejected"))
 
     @staticmethod
     def _project_response(snapshot: dict[str, Any]) -> dict[str, Any]:

@@ -4,10 +4,14 @@ Copyright 2026 kouryu339 and contributors
 Reidom-authored code is licensed under the Apache License, Version 2.0.
 This notice does not re-license third-party components.
 
-Orbit Runtime Lit conversation element
+Orbit Runtime Svelte conversation component
 Upstream: https://github.com/kouryu339/orbit-runtime
 License: Apache-2.0
-See apps/studio-web/vendor/orbit-runtime/conversation-element/LICENSE and UPSTREAM.md.
+See apps/studio-web/vendor/orbit-runtime/conversation-svelte/ for LICENSE,
+UPSTREAM.md and THIRD_PARTY_NOTICES.txt.
+
+Bundled SoundFont banks
+See engine/assets/starter/ASSETS.md for sources, credits and licenses.
 
 JUCE Framework
 Upstream: https://github.com/juce-framework/JUCE

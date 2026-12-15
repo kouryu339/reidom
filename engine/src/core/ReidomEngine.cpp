@@ -1,6 +1,10 @@
 #include "ReidomEngine.h"
+#include "TimelineMap.h"
+#include "../audio/LocalSources.h"
 
 #include <algorithm>
+#include "../audio/OfflineRenderer.h"
+#include "../audio/NoteSchedule.h"
 #include <cmath>
 #include <limits>
 #include <set>
@@ -14,20 +18,16 @@ namespace reidom::engine {
 ReidomEngine::ReidomEngine() {
     project_ = ProjectState{};
     rebuildAudioSnapshot();
+    if (juce::SystemStats::getEnvironmentVariable("REIDOM_OFFLINE", "")=="1") return;
     audioError_ = audioDeviceManager_.initialiseWithDefaultDevices(0, 2);
-    if (audioError_.isEmpty())
-        audioDeviceManager_.addAudioCallback(this);
-    for (const auto& device : juce::MidiInput::getAvailableDevices()) {
+    audioDeviceManager_.addAudioCallback(this);
+    audioDeviceManager_.addMidiInputDeviceCallback({}, this);
+    for (const auto& device : juce::MidiInput::getAvailableDevices())
         audioDeviceManager_.setMidiInputDeviceEnabled(device.identifier, true);
-        audioDeviceManager_.addMidiInputDeviceCallback(device.identifier, this);
-        midiInputIds_.push_back(device.identifier);
-        midiInputNames_.push_back(device.name);
-    }
 }
 
 ReidomEngine::~ReidomEngine() {
-    for (const auto& identifier : midiInputIds_)
-        audioDeviceManager_.removeMidiInputDeviceCallback(identifier, this);
+    audioDeviceManager_.removeMidiInputDeviceCallback({}, this);
     audioDeviceManager_.removeAudioCallback(this);
     audioDeviceManager_.closeAudioDevice();
 }
@@ -35,6 +35,22 @@ ReidomEngine::~ReidomEngine() {
 juce::var ReidomEngine::handle(const juce::var& request) {
     std::scoped_lock lock(mutex_);
     const auto method = stringProperty(request, "method");
+    std::erase_if(practiceRetired_,[](const auto& v){return v.use_count()==1;});
+    reapVst3();
+    reconcileAudioInterruption();
+    if (method.startsWith("practice.")) return practice(request);
+    if (method=="vst3.manage") return manageVst3(request);
+    if (method == "audio.telemetry") return audioTelemetry();
+    if (method == "transport.state") return transportState();
+    if (method == "notes.audition" || method == "instrument.audition") return audition(request);
+    if (method == "render.status") return renderStatus(request);
+    if (method == "render.cancel") {
+        if (renderJob_ && stringProperty(request,"job_id")==renderJob_->id) {
+            std::scoped_lock commitLock(renderJob_->commitMutex);
+            if (!renderJob_->complete.load()) renderJob_->cancel.store(true);
+        }
+        return renderStatus(request);
+    }
     if (method == "document.publish") {
         try { publishDocument(); return ok(object({{"published", true}})); }
         catch (const juce::String& failure) { return error("publication_failed", failure); }
@@ -42,39 +58,46 @@ juce::var ReidomEngine::handle(const juce::var& request) {
     if (method == "edit.mode") return editMode(request);
     if (method == "document.get") return ok(document());
     if (method == "document.edit") return editDocument(request);
+    if (method == "document.create") return createLibraryProject(request);
+    if (method == "agent.status") return agentStatus(request);
+    if (method == "sources.list") return ok(object({{"sources", reidom::audio::installedSounds()}}));
+    if (method == "sources.import" || method == "agent.import_sound_source") {
+        if (method == "agent.import_sound_source" && !authorizedAgent(request))
+            return error("connection_inactive", "The MCP connection is not authorized");
+        try { return ok(reidom::audio::importLocalSource(stringProperty(request,"path"))); }
+        catch (const juce::String& message) { return error("invalid_sound_source",message); }
+    }
+    if (method == "document.library") return projectLibrary(request);
     const auto source = stringProperty(request, "source", "user");
     const auto writesProject = method == "project.import_midi" || method == "project.import_json" ||
         method == "project.demo" || method == "history.undo" || method == "history.redo";
+    if (project_.transport.recording && (writesProject || method == "project.new" || method == "devices.configure"))
+        return error("recording_active", "Stop recording before switching projects, history or audio devices");
     if (writesProject && source != "restore" && source != "test" &&
         ((source == "ai") == manualEditing_))
         return error("edit_mode_conflict", manualEditing_ ? "Manual editing: AI writes are blocked" : "Enter manual edit mode first");
-    if (method != "command.apply")
-        drainRecordedNotes();
     if (method == "engine.health")
         return health();
     if (method == "devices.get")
-        return ok(reidom::audio::describeDeviceSettings(audioDeviceManager_));
+        return ok(reidom::audio::describeDeviceSettings(audioDeviceManager_, followSystemOutput_, audioError_));
     if (method == "devices.configure")
         return configureDevices(request);
     if (method == "snapshot.get")
         return ok(snapshotBundle());
     if (method == "project.demo") {
-        pushUndo();
+        ++editEpoch_;
         project_ = demoProject();
-        redo_.clear();
-        log_.clear();
+        clearProjectHistory();
         resetTransport();
         rebuildAudioSnapshot();
         return ok(snapshotBundle());
     }
     if (method == "project.new") {
         ++editEpoch_;
-        pushUndo();
         project_ = ProjectState{};
         project_.name = stringProperty(request, "name", "Untitled Song").substring(0, 120);
         project_.transport.tempo = std::clamp(doubleProperty(request, "tempo", 120.0), 20.0, 300.0);
-        redo_.clear();
-        log_.clear();
+        clearProjectHistory();
         resetTransport();
         rebuildAudioSnapshot();
         return ok(snapshotBundle());
@@ -88,7 +111,7 @@ juce::var ReidomEngine::handle(const juce::var& request) {
     if (method == "project.import_json")
         return importProject(request);
     if (method == "project.render_wav")
-        return renderWav();
+        return renderWav(request);
     if (method == "command.apply")
         return applyCommand(property(request, "command"));
     if (method == "history.undo")
@@ -107,6 +130,24 @@ juce::var ReidomEngine::handle(const juce::var& request) {
 bool ReidomEngine::shouldStop() const { return shouldStop_.load(); }
 
 bool ReidomEngine::selfTest() {
+    const auto clock = TimelineMap::create({{0,120},{8,60},{14,180}}, {{0,4,4},{8,6,8},{14,7,8}});
+    if (!clock || clock->secondsAt(11) != 7 || clock->beatAtSeconds(7) != 11 ||
+        clock->positionAt(14).bar != 5 || clock->beatAtPosition({4,6,1}) != 13.5 ||
+        std::abs(clock->secondsBetween(7,9) - 1.5) > 1e-9 ||
+        TimelineMap::create({{0,120}}, {{0,4,4},{6,3,4}}).has_value())
+        return false;
+    if (voiceForInstrument("piano", "drums") != BuiltinVoice::piano ||
+        voiceForInstrument("warm-pad", "bass") != BuiltinVoice::pad ||
+        voiceForInstrument("electric-bass", "harmony") != BuiltinVoice::bass)
+        return false;
+    std::vector<RenderNote> schedule(10000);
+    std::vector<double> ends;
+    for(std::size_t i=0;i<schedule.size();++i) {
+        schedule[i].startBeat=static_cast<double>(i);schedule[i].endBeat=i+0.1;
+        ends.push_back(schedule[i].endBeat);
+    }
+    if(reidom::audio::noteWindow(schedule,ends,5000.01,5000.09)!=std::pair<std::size_t,std::size_t>{5000,5001})return false;
+    if(reidom::audio::noteWindow(schedule,ends,5000.2,5000.3)!=std::pair<std::size_t,std::size_t>{5001,5001})return false;
     manualEditing_ = true;
     const auto demo = handle(object({{"method", "project.demo"}}));
     if (!boolProperty(demo, "ok"))
@@ -166,6 +207,18 @@ bool ReidomEngine::selfTest() {
             object({{"track_id", trackId}, {"state", object({{"arm", true}, {"monitor", true}})}})), "ok"))
         return false;
     const auto notesBeforeRecording = project_.clips.front().notes.size();
+    const auto practiceRequest=[&](const juce::String& method) {
+        return handle(object({{"method",method},{"session","self-test"}}));
+    };
+    if (!boolProperty(practiceRequest("practice.begin"),"ok") ||
+        !boolProperty(practiceRequest("practice.midi_start"),"ok")) return false;
+    handleIncomingMidiMessage(nullptr,juce::MidiMessage::noteOn(2,69,static_cast<juce::uint8>(103)));
+    if (!practiceHeld_.load() || practiceHeld_.load()->size()!=1 || !liveMidiNotes_.load()->empty()) return false;
+    handleIncomingMidiMessage(nullptr,juce::MidiMessage::noteOff(2,69));
+    auto events=property(property(practiceRequest("practice.midi_read"),"result"),"events");
+    if (events.size()!=2 || intProperty(events[0],"velocity")!=103 || intProperty(events[1],"velocity")!=0 ||
+        intProperty(events[0],"id")!=intProperty(events[1],"id") || intProperty(events[0],"channel")!=2 ||
+        !boolProperty(practiceRequest("practice.midi_end"),"ok") || !boolProperty(practiceRequest("practice.close"),"ok")) return false;
     if (!boolProperty(applyTestCommand("self-test-record-start", "transport.set_state",
             object({{"recording", true}, {"playing", true}})), "ok"))
         return false;
@@ -174,14 +227,30 @@ bool ReidomEngine::selfTest() {
     playheadBeats_.store(3.0);
     handleIncomingMidiMessage(nullptr, juce::MidiMessage::noteOff(1, 65));
     handle(object({{"method", "snapshot.get"}}));
-    if (!boolProperty(applyTestCommand("self-test-record-stop", "transport.set_state",
-            object({{"recording", false}, {"playing", false}})), "ok"))
+    if (project_.clips.front().notes.size() != notesBeforeRecording)
+        return false;
+    if (!boolProperty(applyTestCommand("self-test-record-stop", "transport.panic", object({})), "ok"))
         return false;
     if (project_.clips.front().notes.size() != notesBeforeRecording + 1)
         return false;
     const auto undoRecording = handle(object({{"method", "history.undo"}}));
     if (!boolProperty(undoRecording, "ok") ||
         project_.clips.front().notes.size() != notesBeforeRecording)
+        return false;
+    if (!boolProperty(applyTestCommand("self-test-interrupted-start", "transport.set_state",
+            object({{"recording", true}, {"playing", true}})), "ok"))
+        return false;
+    playheadBeats_.store(2.0);
+    handleIncomingMidiMessage(nullptr, juce::MidiMessage::noteOn(3, 65, static_cast<juce::uint8>(98)));
+    playheadBeats_.store(3.0);
+    audioDeviceStopped();
+    const auto interrupted = property(handle(object({{"method", "transport.state"}})), "result");
+    if (boolProperty(property(interrupted, "transport"), "recording") ||
+        doubleProperty(interrupted, "audio_interruption") < 1 ||
+        project_.clips.front().notes.size() != notesBeforeRecording + 1 ||
+        project_.clips.front().notes.back().channel != 3)
+        return false;
+    if (!boolProperty(handle(object({{"method", "history.undo"}})), "ok"))
         return false;
     const auto clipId = project_.clips.front().id;
     if (!boolProperty(applyTestCommand("self-test-clip-rename", "clips.rename",
@@ -208,6 +277,27 @@ bool ReidomEngine::selfTest() {
     const auto undoEffect = handle(object({{"method", "history.undo"}}));
     if (!boolProperty(undoEffect, "ok") || project_.tracks.front().effects.eqEnabled)
         return false;
+    const auto originalMaster=project_.master;
+    if(!boolProperty(applyTestCommand("self-test-master","master.set_state",object({{"volume",0.4},{"mute",true}})),"ok") || project_.master.volume!=0.4 || !project_.master.mute)return false;
+    if(!boolProperty(handle(object({{"method","history.undo"}})),"ok") || project_.master.volume!=originalMaster.volume || project_.master.mute!=originalMaster.mute)return false;
+    // Verify the shared realtime/WAV note evaluator without depending on an audio device.
+    RenderTrack expressive;
+    expressive.hasMidi = true;
+    expressive.midi[2].pedal = {{0.0, 1.0}, {2.0, 0.0}};
+    expressive.midi[2].expression = {{0.0, 0.5}};
+    expressive.midi[2].pitch = {{1.5, 2.0}};
+    expressive.notes.push_back({1.0, 1.25, 60, 1.0, 0.0, BuiltinVoice::piano, 3, 3.0});
+    expressive.notes.push_back({1.0, 1.25, 60, 1.0, 0.0, BuiltinVoice::piano, 1, 3.0});
+    reidom::audio::prepareMidiNotes(expressive,*TimelineMap::create({{0,60}},{{0,4,4}}));
+    const auto probe = +[](BuiltinVoice, int, double, double, double phase) { return phase; };
+    if (expressive.notes[0].endBeat != 2.0 || expressive.notes[1].endBeat != 1.25 ||
+        std::abs(reidom::audio::noteSample(expressive, expressive.notes[0], 1.75, 1.75, probe) - 0.08) > 1e-10)
+        return false;
+    expressive.gainFades = {{1.0, 2.0, false}};
+    if (reidom::audio::gainAt(expressive.gainFades, 0.5) != 1.0 ||
+        reidom::audio::gainAt(expressive.gainFades, 1.5) != 0.5 ||
+        reidom::audio::gainAt(expressive.gainFades, 2.0) != 1.0)
+        return false;
     const auto devices = handle(object({{"method", "devices.get"}}));
     return boolProperty(devices, "ok") &&
         stringProperty(property(devices, "result"), "schema") == "reidom-device-settings/v1";
@@ -218,8 +308,8 @@ juce::var ReidomEngine::health() const {
     if (auto* device = audioDeviceManager_.getCurrentAudioDevice())
         deviceName = device->getName();
     std::vector<juce::var> midiInputs;
-    for (const auto& name : midiInputNames_)
-        midiInputs.push_back(name);
+    for (const auto& device : juce::MidiInput::getAvailableDevices())
+        if (audioDeviceManager_.isMidiInputDeviceEnabled(device.identifier)) midiInputs.push_back(device.name);
     return ok(object({
         {"schema", "reidom-engine-health/v1"},
         {"engine", "juce"},
@@ -232,24 +322,41 @@ juce::var ReidomEngine::health() const {
 }
 
 juce::var ReidomEngine::configureDevices(const juce::var& request) {
-    const auto failure = reidom::audio::configureDeviceSettings(
-        audioDeviceManager_,
-        stringProperty(request, "output_device"),
+    const auto output = stringProperty(request, "output_device");
+    const auto follow = boolProperty(request, "follow_system_output", output.isEmpty());
+    const auto failure = switchAudioOutput(output, follow,
         doubleProperty(request, "sample_rate"),
-        intProperty(request, "buffer_size"),
-        stringArrayProperty(request, "midi_input_ids"));
-    if (failure.has_value()) {
-        audioError_ = *failure;
+        intProperty(request, "buffer_size"));
+    if (failure)
         return error("device_configuration_failed", *failure);
+    followSystemOutput_ = follow;
+    reidom::audio::configureMidiInputs(audioDeviceManager_, stringArrayProperty(request, "midi_input_ids"));
+    return ok(reidom::audio::describeDeviceSettings(audioDeviceManager_, followSystemOutput_, audioError_));
+}
+
+std::optional<juce::String> ReidomEngine::switchAudioOutput(const juce::String& output, bool follow, double rate, int buffer) {
+    const auto failure = reidom::audio::updateAudioOutput(audioDeviceManager_, output, follow, plannedOutputSwitch_, rate, buffer);
+    auto* device = audioDeviceManager_.getCurrentAudioDevice();
+    const bool ready = device && device->isPlaying();
+    if (!ready && playing_.load()) {
+        audioInterrupted_.store(true);
+        reconcileAudioInterruption();
     }
-    audioError_.clear();
-    if (auto* device = audioDeviceManager_.getCurrentAudioDevice())
-        sampleRate_.store(device->getCurrentSampleRate());
-    return ok(reidom::audio::describeDeviceSettings(audioDeviceManager_));
+    if (follow || !ready)
+        audioError_ = failure.value_or(juce::String{});
+    else if (!failure)
+        audioError_.clear();
+    return failure;
+}
+
+void ReidomEngine::pollSystemAudioOutput() {
+    std::scoped_lock lock(mutex_);
+    if (followSystemOutput_ && !project_.transport.recording)
+        switchAudioOutput({}, true);
 }
 
 juce::var ReidomEngine::undo() {
-    if (undo_.empty())
+    if (undo_.empty() || undo_.back().id != project_.id)
         return error("nothing_to_undo", "No project command to undo");
     redo_.push_back(project_);
     const auto nextRevision = project_.revision + 1;
@@ -258,11 +365,12 @@ juce::var ReidomEngine::undo() {
     undo_.pop_back();
     resetTransport();
     rebuildAudioSnapshot();
+    log_.push_back({newId("undo"), {}, "user", "history.undo", {}, nextRevision - 1, nextRevision});
     return ok(snapshotBundle());
 }
 
 juce::var ReidomEngine::redo() {
-    if (redo_.empty())
+    if (redo_.empty() || redo_.back().id != project_.id)
         return error("nothing_to_redo", "No project command to redo");
     undo_.push_back(project_);
     const auto nextRevision = project_.revision + 1;
@@ -271,6 +379,7 @@ juce::var ReidomEngine::redo() {
     redo_.pop_back();
     resetTransport();
     rebuildAudioSnapshot();
+    log_.push_back({newId("redo"), {}, "user", "history.redo", {}, nextRevision - 1, nextRevision});
     return ok(snapshotBundle());
 }
 
@@ -311,6 +420,9 @@ juce::var ReidomEngine::snapshotBundle() const {
                 {"wav_render", true},
                 {"midi_input_recording", true},
                 {"builtin_track_effects", true},
+                {"song_structure",true}, {"note_audition",true}, {"audio_meters",true},
+                {"streaming_wav_export",true}, {"midi_expression_playback",true},
+                {"master_output",true}, {"lightweight_transport",true},
                 {"plugin_hosting", false},
             })},
         })},

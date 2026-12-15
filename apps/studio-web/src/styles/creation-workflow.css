@@ -1,0 +1,102 @@
+#master-output {
+  position: relative;
+  flex: none;
+}
+#master-output summary {
+  list-style: none;
+  cursor: pointer;
+}
+#master-output summary::-webkit-details-marker {
+  display: none;
+}
+.master-output-controls {
+  width: 260px;
+  padding: 16px;
+  background: #18251e;
+  border: 1px solid #53675b;
+  border-radius: 6px;
+}
+.master-output-controls label {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.master-output-controls input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.master-output-controls > div {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.master-output-controls button {
+  min-height: 32px;
+}
+.audio-meter {
+  --level: 0;
+  position: relative;
+  overflow: hidden;
+  height: 4px;
+  background: #2b352f;
+  border-radius: 2px;
+}
+.audio-meter > i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #87c5a5;
+  transform: scaleX(var(--level));
+  transform-origin: left;
+  transition: transform 90ms linear;
+}
+.audio-meter[data-clipping="true"] > i {
+  background: #f58e80;
+}
+.track-live-meter {
+  grid-column: 1/-1;
+  margin: 3px 12px 0;
+}
+.master-meter {
+  width: 78px;
+  height: 24px;
+  flex: none;
+  margin-inline: 6px 0;
+  background: var(--chrome-2);
+}
+.master-meter > i {
+  position: absolute;
+  inset-block-end: 0;
+  height: 3px;
+}
+.master-meter > span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 10px;
+}
+.app-dialog progress {
+  width: 100%;
+  height: 12px;
+  accent-color: var(--accent);
+}
+.app-dialog [data-error] {
+  color: #ffb6ad;
+}
+.wav-export-format {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.wav-export label select { min-width: 0; min-height: 34px; }
+#wav-stem-note { font-size: 12px; }
+.wav-progress { padding: 18px; }
+.wav-progress progress { margin-top: 14px; }
+.wav-progress button { display: block; margin: 12px 0 0 auto; }
+@media (prefers-reduced-motion: reduce) {
+  .audio-meter > i {
+    transition: none;
+  }
+}

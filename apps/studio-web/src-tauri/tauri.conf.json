@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "decorations": false,
         "title": "Reidom Studio",
         "width": 1440,
         "height": 920,
@@ -22,8 +23,8 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'",
-      "capabilities": ["default"]
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'",
+      "capabilities": ["default", "practice"]
     }
   },
   "bundle": {
@@ -32,6 +33,7 @@
     "icon": ["icons/icon.ico"],
     "externalBin": ["binaries/reidom-engine", "binaries/reidom-midi-tools"],
     "resources": {
+        "../../../engine/assets/starter/ASSETS.md": "licenses/Reidom-Starter.md",
       "../../../bin/agent_runtime.dll": "orbit/agent_runtime.dll",
       "../../../bin/orbit-runtime-release.json": "orbit/release.json",
       "../../../config/resources.json": "config/resources.json",

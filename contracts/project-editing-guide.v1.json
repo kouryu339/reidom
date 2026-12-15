@@ -1,0 +1,50 @@
+{
+  "schema": "reidom-project-editing-guide/v1",
+  "purpose": "只修改用户指定的工程内容；用原生文件读取最新工程，用 ProjectEdit 提交一项完整的音乐意图。",
+  "workflow": [
+    "读取 current.json 的 project_id、revision、edit_epoch、mode、selection 和所需 song 内容；字段、内置乐器及混音限制以 schema.json 为准。",
+    "mode=manual 时只读不写；用户重新允许 AI 编辑后，根据新的请求和快照重新定位，不排队重试。",
+    "每批一个 request_id、明确的音乐 reason、1–128 项 changes，且小于 1 MB。依赖关系先建轨道、再建片段、最后追加音符。复杂改动先用 mode=validate 做无副作用预检，再对同一版本 commit，成功后按返回版本读回。",
+    "只修改必要字段。保留其他声部、对象 ID、导入的表情和原素材；复制必须创建新 ID。不要用不完整的 notes 数组覆盖片段。删轨道要在同一批删掉依赖它的片段。",
+    "不要直接修改 current.json、工程文件或 schema；不使用 shell 或文件工具绕开 ProjectEdit。不会加载 VST、读取任意文件、录音、切换作品或更改模式。"
+  ],
+  "request_example": {
+    "project_id": "读取工程中的实际 ID",
+    "expected_revision": 2,
+    "edit_epoch": 1,
+    "request_id": "新的唯一请求 ID",
+    "reason": "在第 5 小节加入间奏吉他",
+    "mode": "validate",
+    "changes": [
+      {"op": "upsert", "target": "tracks", "items": [{"id": "interlude-guitar", "name": "间奏吉他", "instrument": "guitar"}]},
+      {"op": "upsert", "target": "clips", "items": [{"id": "guitar-interlude-1", "track_id": "interlude-guitar", "name": "间奏", "start_beats": 16, "duration_beats": 4, "notes": []}]},
+      {"op": "upsert", "target": "notes", "clip_id": "guitar-interlude-1", "items": [{"id": "guitar-interlude-note-1", "pitch": 64, "velocity": 86, "start_beats": 16.5, "duration_beats": 0.75}]}
+    ]
+  },
+  "operations": {
+    "merge": {"op": "merge", "target": "song", "fields": {"tempo": 96}},
+    "upsert": {"op": "upsert", "target": "notes", "clip_id": "既有片段 ID", "items": [{"id": "既有音符 ID", "pitch": 67}]},
+    "remove": {"op": "remove", "target": "notes", "clip_id": "既有片段 ID", "ids": ["既有音符 ID"]},
+    "targets": ["song", "tracks", "clips", "notes", "sections", "markers", "chords"]
+  },
+  "timing": [
+    "所有起点均为全曲绝对四分音符拍，时值也用四分音符拍；4/4 的第 5 小节从 16 拍开始，6/8 每小节是 3 拍。音符起点须在片段内，尾音可延伸。",
+    "移动片段同时平移内部音符，保留时值。扩展段落默认在尾部增加真实内容，不把旧起点或时值乘倍数；只扩容器不等于续写。若和后段冲突，确认后移或另找空位，不覆盖后段。",
+    "tempo_map 与 time_signatures 均从 0 开始且递增，拍号只在小节线改变。同一批不同时写整张表及对应初始字段。段落与和弦标签有序且不重叠；它们不发声。"
+  ],
+  "arrangement": [
+    "以段落决定声部进出和强弱：前奏少声部，主歌留白，副歌增加一到两层；间奏吉他只在间奏建立片段，其余留空。",
+    "先确立和声骨架，再选择适合风格的分解、转位、挂留、经过和弦、次属和弦或有准备的转调。保持低音连贯，减少声部跳进，别只修改不会发声的和弦标签。",
+    "选一个乐器强调主题，其余通过音区、节奏、力度和休止让位。不要让吉他、钢琴和 pad 用同一种密集和弦织体齐奏。",
+    "Solo 选择有辨识度的动机，在后句移位、切分或变奏；安排呼吸与段落交接。鼓先定底鼓与军鼓骨架，再用镲、重音、弱拍和段尾填充；鼓不随旋律移调。",
+    "相同提示也可选择不同的节奏、和声或配器方向；每次有目的地改变两三项，不随机扰动所有音符。未经试听不要声称音色已验收。"
+  ],
+  "recovery": {
+    "revision_conflict": "重新读取身份、版本和目标对象；仍是原工程才重算改动，不能只自增版本号。",
+    "duplicate_request": "此前已提交，先读回核对；不换新 ID 盲目重放。",
+    "manual_edit_active": "停止写入，等待用户重新授权和发出指示。",
+    "connection_inactive": "请用户从 Reidom 为当前作品重新授权，不跨工程提交。",
+    "host_unavailable": "没有收到回执，不代表未提交。保持原 request_id，先读回验证状态。",
+    "document_rejected": "整批未保存；根据引擎错误和字段规则修正。"
+  }
+}

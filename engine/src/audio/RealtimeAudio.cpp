@@ -7,11 +7,22 @@
 #include <utility>
 
 #include "../audio/DeviceSettings.h"
+#include "NoteSchedule.h"
+#include "../core/TimelineMap.h"
+#include "../core/ProjectTiming.h"
 #include "../protocol/JsonUtils.h"
 
 namespace reidom::engine {
 
 BuiltinVoice ReidomEngine::voiceForInstrument(const juce::String& instrument, const juce::String& role) {
+    // An explicit built-in choice takes precedence over the track's musical role.
+    const auto id = instrument.toLowerCase();
+    if (id == "piano" || id == "sampler" || id == "soundfont") return BuiltinVoice::piano;
+    if (id == "drums" || id == "drum-kit") return BuiltinVoice::drums;
+    if (id == "bass" || id == "electric-bass") return BuiltinVoice::bass;
+    if (id == "guitar" || id == "electric-guitar") return BuiltinVoice::guitar;
+    if (id == "pad" || id == "warm-pad") return BuiltinVoice::pad;
+    if (id == "lead" || id == "synth-lead" || id == "soft-synth-lead") return BuiltinVoice::lead;
     const auto value = (instrument + " " + role).toLowerCase();
     if (value.contains("drum") || value.contains("percussion")) return BuiltinVoice::drums;
     if (value.contains("bass")) return BuiltinVoice::bass;
@@ -22,8 +33,11 @@ BuiltinVoice ReidomEngine::voiceForInstrument(const juce::String& instrument, co
 }
 
 void ReidomEngine::rebuildAudioSnapshot() {
+    reconcileVst3();
     auto next = std::make_shared<AudioSnapshot>();
-    next->tempo = project_.transport.tempo;
+    next->generation = ++snapshotGeneration_;
+    next->masterGain = project_.master.mute ? 0.0 : project_.master.volume;
+    next->timeline = makeProjectTimeline(project_).value_or(TimelineMap{});
     next->loop = project_.transport.loop;
     next->metronome = project_.transport.metronome;
     next->endBeat = std::max(1.0, projectEnd());
@@ -37,6 +51,20 @@ void ReidomEngine::rebuildAudioSnapshot() {
         renderTrack.id = track.id;
         renderTrack.audible = !track.mute && (!anySolo || track.solo);
         renderTrack.effects = track.effects;
+        renderTrack.gainFades = track.gainFades;
+        renderTrack.gainPoints = track.gainPoints;
+        renderTrack.sampler = track.sampler;
+        renderTrack.drumSamples = track.drumSamples;
+        renderTrack.soundFont = track.soundFont.bank ? track.soundFont : reidom::audio::starterInstrument(track.instrument);
+        renderTrack.vst3 = track.vst3;
+        renderTrack.vst3Instrument = track.vst3Instrument;
+        renderTrack.instrument = liveInsert(track,true);
+        renderTrack.volume = track.volume;
+        renderTrack.pan = track.pan;
+        if (renderTrack.audible)
+            renderTrack.insert = liveInsert(track);
+        if (renderTrack.insert || renderTrack.instrument) next->tailSeconds=std::max(next->tailSeconds,4.0);
+        if(renderTrack.audible && (track.effects.reverbEnabled || track.effects.delayEnabled)) next->tailSeconds=4.0;
         if (track.arm) {
             next->recordTargets.push_back({
                 track.id,
@@ -48,23 +76,37 @@ void ReidomEngine::rebuildAudioSnapshot() {
         }
         const auto voice = voiceForInstrument(track.instrument, track.role);
         if (renderTrack.audible) {
+            reidom::audio::readMidiPlayback(renderTrack, track.midiEvents);
             for (const auto& clip : project_.clips) {
                 if (clip.trackId != track.id)
                     continue;
                 const auto clipEnd = clip.start + clip.duration;
                 for (const auto& note : clip.notes) {
-                    if (note.start >= clipEnd)
+                    const auto start = std::max(note.start,clip.start);
+                    const auto end = std::min(note.start + note.duration,clipEnd);
+                    if (end <= start)
                         continue;
                     renderTrack.notes.push_back({
-                        note.start,
-                        std::min(note.start + note.duration, clipEnd),
+                        start,
+                        end,
                         note.pitch,
                         track.volume * (static_cast<double>(note.velocity) / 127.0),
                         track.pan,
                         voice,
+                        note.channel,
+                        clipEnd,
                     });
+                    renderTrack.notes.back().velocity=note.velocity;
+                    renderTrack.notes.back().performance = note.performance;
+                    renderTrack.notes.back().sourceClip = clip.id;
                 }
             }
+        }
+        std::stable_sort(renderTrack.notes.begin(),renderTrack.notes.end(),[](const auto& a,const auto& b){return a.startBeat<b.startBeat;});
+        reidom::audio::prepareMidiNotes(renderTrack,next->timeline);
+        double latestEnd = 0;
+        for (const auto& note : renderTrack.notes) {
+            latestEnd=std::max(latestEnd,note.endBeat); renderTrack.noteEndPrefix.push_back(latestEnd);
         }
         next->tracks.push_back(std::move(renderTrack));
     }
@@ -72,6 +114,7 @@ void ReidomEngine::rebuildAudioSnapshot() {
 }
 
 void ReidomEngine::resetTransport() {
+    previewNote_.store(nullptr);
     playing_.store(false);
     recording_.store(false);
     playheadBeats_.store(0.0);
@@ -80,6 +123,7 @@ void ReidomEngine::resetTransport() {
     project_.transport.position = "001.1.1";
     recordingStartState_.reset();
     recordedInTake_ = false;
+    droppedMidiNotes_.store(0);
     effectsResetRequested_.store(true);
     std::scoped_lock midiLock(midiMutex_);
     activeMidiNotes_.clear();
@@ -87,96 +131,52 @@ void ReidomEngine::resetTransport() {
     liveMidiNotes_.store(std::make_shared<const std::vector<LiveMidiNote>>());
 }
 
-void ReidomEngine::drainRecordedNotes() {
-    std::vector<PendingMidiNote> pending;
-    {
-        std::scoped_lock midiLock(midiMutex_);
-        pending.swap(pendingMidiNotes_);
-    }
-    if (pending.empty())
-        return;
-    for (const auto& captured : pending) {
-        if (findTrack(captured.trackId) == nullptr)
-            continue;
-        auto found = std::find_if(project_.clips.begin(), project_.clips.end(), [&](const Clip& clip) {
-            return clip.trackId == captured.trackId && captured.startBeat >= clip.start &&
-                captured.startBeat < clip.start + clip.duration;
-        });
-        if (found == project_.clips.end()) {
-            Clip clip;
-            clip.id = newId("clip");
-            clip.trackId = captured.trackId;
-            clip.name = "Recorded MIDI";
-            clip.start = std::floor(captured.startBeat / 4.0) * 4.0;
-            clip.duration = std::max(4.0, captured.startBeat + captured.durationBeats - clip.start);
-            project_.clips.push_back(std::move(clip));
-            found = std::prev(project_.clips.end());
-        }
-        found->duration = std::max(found->duration,
-            captured.startBeat + captured.durationBeats - found->start);
-        found->notes.push_back({
-            newId("note"), captured.pitch, captured.startBeat,
-            std::max(0.03125, captured.durationBeats), captured.velocity,
-        });
-        recordedInTake_ = true;
-    }
-    rebuildAudioSnapshot();
-}
 
-void ReidomEngine::finishActiveMidiNotes(double endBeat) {
-    std::scoped_lock midiLock(midiMutex_);
-    const auto snapshot = audioSnapshot_.load();
-    const auto loopLength = snapshot ? snapshot->loopEndBeat - snapshot->loopStartBeat : 0.0;
-    for (const auto& active : activeMidiNotes_) {
-        auto duration = endBeat - active.startBeat;
-        if (duration <= 0.0 && snapshot && snapshot->loop)
-            duration += loopLength;
-        pendingMidiNotes_.push_back({
-            active.trackId, active.pitch, active.velocity, active.startBeat,
-            std::max(0.03125, duration),
-        });
-    }
-    activeMidiNotes_.clear();
-    liveMidiNotes_.store(std::make_shared<const std::vector<LiveMidiNote>>());
-}
-
-double ReidomEngine::beatsFromPosition(const juce::String& position) {
+double ReidomEngine::beatsFromPosition(const juce::String& position) const {
     const auto parts = juce::StringArray::fromTokens(position, ".", {});
     if (parts.size() < 2)
         return 0.0;
     const auto bar = std::max(1, parts[0].getIntValue());
     const auto beat = std::max(1, parts[1].getIntValue());
     const auto subdivision = parts.size() > 2 ? std::max(1, parts[2].getIntValue()) : 1;
-    return (bar - 1) * 4.0 + (beat - 1) + (subdivision - 1) * 0.25;
+    if (auto snapshot = audioSnapshot_.load()) return snapshot->timeline.beatAtPosition({bar,beat,subdivision});
+    return TimelineMap::fixedBeat({bar,beat,subdivision}, project_.numerator, project_.denominator);
 }
 
-juce::String ReidomEngine::positionFromBeats(double value) {
-    value = std::max(0.0, value);
-    const auto bar = static_cast<int>(std::floor(value / 4.0)) + 1;
-    const auto within = value - (bar - 1) * 4.0;
-    const auto beat = static_cast<int>(std::floor(within)) + 1;
-    const auto subdivision = std::clamp(static_cast<int>(std::floor((within - std::floor(within)) * 4.0 + 0.001)) + 1, 1, 4);
-    return juce::String(bar).paddedLeft('0', 3) + "." + juce::String(beat) + "." + juce::String(subdivision);
+juce::String ReidomEngine::positionFromBeats(double value) const {
+    const auto snapshot = audioSnapshot_.load();
+    const auto position = snapshot ? snapshot->timeline.positionAt(value) :
+        TimelineMap::fixedPosition(value, project_.numerator, project_.denominator);
+    return juce::String(position.bar).paddedLeft('0', 3) + "." + juce::String(position.beat) + "." + juce::String(position.part);
 }
 
-double ReidomEngine::oscillator(BuiltinVoice voice, int pitch, double elapsedSeconds, double durationSeconds) {
+double ReidomEngine::oscillator(BuiltinVoice voice, int pitch, double elapsedSeconds, double durationSeconds,
+                               double phaseSeconds) {
     constexpr auto twoPi = juce::MathConstants<double>::twoPi;
     const auto frequency = 440.0 * std::pow(2.0, (pitch - 69) / 12.0);
-    const auto phase = twoPi * frequency * elapsedSeconds;
+    const auto phaseTime = phaseSeconds < 0.0 ? elapsedSeconds : phaseSeconds;
+    const auto phase = twoPi * frequency * phaseTime;
     const auto attack = std::min(1.0, elapsedSeconds / (voice == BuiltinVoice::pad ? 0.18 : 0.008));
     const auto releaseTime = voice == BuiltinVoice::pad ? 0.3 : 0.08;
     const auto release = std::min(1.0, std::max(0.0, durationSeconds - elapsedSeconds) / releaseTime);
     const auto envelope = attack * release;
     if (voice == BuiltinVoice::drums) {
-        const auto decay = std::exp(-elapsedSeconds * (pitch <= 40 ? 14.0 : 28.0));
-        const auto noise = std::sin(phase * 17.31 + std::sin(phase * 0.37) * 9.0);
-        const auto body = std::sin(twoPi * (pitch <= 40 ? 58.0 : 180.0) * elapsedSeconds);
-        return decay * (pitch <= 40 ? body : noise * 0.55);
+        if (pitch == 35 || pitch == 36) {
+            const auto swept = 49.0 * elapsedSeconds + 5.0 * (1.0 - std::exp(-32.0 * elapsedSeconds));
+            return std::exp(-17.0 * elapsedSeconds) * std::sin(twoPi * swept);
+        }
+        const auto texture = std::sin(twoPi * (1941.0 * elapsedSeconds +
+            3.0 * std::sin(twoPi * 683.0 * elapsedSeconds)));
+        if (pitch == 38 || pitch == 39 || pitch == 40)
+            return std::exp(-23.0 * elapsedSeconds) *
+                (texture * 0.56 + std::sin(twoPi * 182.0 * elapsedSeconds) * 0.36);
+        const auto decay = pitch == 46 ? 12.0 : 57.0;
+        return std::exp(-decay * elapsedSeconds) * texture * 0.38;
     }
     if (voice == BuiltinVoice::bass)
         return envelope * (std::sin(phase) >= 0.0 ? 0.72 : -0.72);
     if (voice == BuiltinVoice::guitar) {
-        const auto saw = 2.0 * (frequency * elapsedSeconds - std::floor(frequency * elapsedSeconds + 0.5));
+        const auto saw = 2.0 * (frequency * phaseTime - std::floor(frequency * phaseTime + 0.5));
         return envelope * std::exp(-elapsedSeconds * 1.5) * (0.58 * saw + 0.32 * std::sin(phase));
     }
     if (voice == BuiltinVoice::pad)
@@ -193,34 +193,86 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
                                       const juce::AudioIODeviceCallbackContext&) {
     for (int channel = 0; channel < numOutputs; ++channel)
         juce::FloatVectorOperations::clear(outputs[channel], numSamples);
-    if (effectsResetRequested_.exchange(false)) {
+    const auto reset = effectsResetRequested_.exchange(false);
+    if (reset) {
+        tailRemainingSamples_=0;
         for (auto& processor : trackEffectProcessors_)
             processor.reset();
     }
     if (numOutputs == 0)
         return;
+    renderPractice(outputs,numOutputs,numSamples);
     const auto snapshot = audioSnapshot_.load();
     if (!snapshot)
         return;
+    if (reset) {
+        for (auto& line : insertDelays_) line.reset();
+        clickDelay_.reset();
+        for (const auto& track : snapshot->tracks) {
+            if (track.insert) track.insert->flush();
+            if (track.instrument) track.instrument->flush();
+        }
+    }
     const auto liveNotes = liveMidiNotes_.load();
-    if (!playing_.load() && (!liveNotes || liveNotes->empty()))
+    const auto preview = previewNote_.load();
+    const auto wallTime = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    const auto previewActive = preview && wallTime < preview->started + preview->duration;
+    const auto hasSource=playing_.load() || (liveNotes && !liveNotes->empty()) || previewActive;
+    if(hasSource)tailRemainingSamples_=snapshot->tailSeconds*sampleRate_.load();
+    else tailRemainingSamples_=std::max(0.0,tailRemainingSamples_-numSamples);
+    if (!hasSource && tailRemainingSamples_<=0) {
+        masterPeak_.store(0.0f);
+        for (auto& peak : trackPeaks_) peak.store(0.0f);
         return;
+    }
+    std::array<float,kMaxRealtimeTracks> peaks{};
+    float masterPeak = 0.0f;
     const auto configuredTrackCount = std::min(
         snapshot->tracks.size(), trackEffectProcessors_.size());
     for (std::size_t index = 0; index < configuredTrackCount; ++index)
         trackEffectProcessors_[index].configure(snapshot->tracks[index].effects);
 
-    auto beat = playheadBeats_.load();
+    auto initialBeat = playheadBeats_.load();
+    auto beat = initialBeat;
     const auto rate = sampleRate_.load();
-    const auto beatsPerSample = snapshot->tempo / (60.0 * rate);
-    const auto secondsPerBeat = 60.0 / snapshot->tempo;
+    int maximumLatency=0;
+    std::array<reidom::audio::Vst3Live*, kMaxRealtimeTracks> inserts{}, instruments{};
+    std::array<int,kMaxRealtimeTracks> trackLatency{};
+    for (std::size_t i=0;i<configuredTrackCount;++i) {
+        const auto owner=snapshot->tracks[i].audible ? snapshot->tracks[i].id.hashCode64() : 0;
+        if (insertDelayOwner_[i]!=owner) { insertDelayOwner_[i]=owner; insertDelays_[i].reset(); }
+        if (const auto& insert=snapshot->tracks[i].insert; insert && insert->rateMatches(rate)) {
+            inserts[i]=insert.get();
+            trackLatency[i] += insert->latency();
+        }
+        const auto& track=snapshot->tracks[i];
+        if (const auto& instrument=track.instrument; instrument && !track.vst3Instrument.bypass && instrument->rateMatches(rate)) {
+            instruments[i]=instrument.get();
+            if (track.audible) trackLatency[i] += instrument->latency();
+        }
+        maximumLatency=std::max(maximumLatency,trackLatency[i]);
+    }
+    const auto interval = 1.0 / rate;
+    const auto& timeline = snapshot->timeline;
+    auto seconds = timeline.secondsAt(beat);
+    std::array<std::pair<std::size_t,std::size_t>,kMaxRealtimeTracks> windows{};
+    auto windowStart=beat, windowEnd=timeline.beatAtSeconds(seconds+numSamples*interval);
+    if (snapshot->loop && windowEnd>=snapshot->loopEndBeat) {
+        windowStart=std::min(beat,snapshot->loopStartBeat);
+        windowEnd=std::max(windowEnd,snapshot->loopEndBeat);
+    }
+    for (std::size_t i=0;i<configuredTrackCount;++i)
+        windows[i]=reidom::audio::noteWindow(snapshot->tracks[i].notes,snapshot->tracks[i].noteEndPrefix,windowStart,windowEnd);
     const auto bufferStartSeconds = juce::Time::getMillisecondCounterHiRes() * 0.001;
     for (int sample = 0; sample < numSamples; ++sample) {
         const auto playbackEnd = snapshot->loop ? snapshot->loopEndBeat : snapshot->endBeat;
-        if (playing_.load() && beat >= playbackEnd) {
-            if (snapshot->loop)
+        if (playing_.load() && beat >= playbackEnd && (snapshot->loop || !recording_.load())) {
+            if (snapshot->loop) {
                 beat = snapshot->loopStartBeat;
-            else {
+                seconds = timeline.secondsAt(beat);
+                for (const auto& instrument : instruments)
+                    if (instrument) instrument->retrigger();
+            } else {
                 playing_.store(false);
                 recording_.store(false);
             }
@@ -229,24 +281,55 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
         double left = 0.0;
         double right = 0.0;
         const auto nowSeconds = bufferStartSeconds + static_cast<double>(sample) / rate;
-        for (std::size_t trackIndex = 0; trackIndex < snapshot->tracks.size(); ++trackIndex) {
+        for (std::size_t trackIndex = 0; trackIndex < configuredTrackCount; ++trackIndex) {
             const auto& track = snapshot->tracks[trackIndex];
-            if (!track.audible)
-                continue;
+            auto* instrument=instruments[trackIndex];
+            const auto wantsInstrument = track.vst3Instrument.id.isNotEmpty() && !track.vst3Instrument.bypass;
             float trackLeft = 0.0f;
             float trackRight = 0.0f;
+            if (!track.audible) {
+                if (instrument) instrument->tick(trackLeft,trackRight,beat,timeline.tempoAt(beat),false,seconds,playing_.load());
+                continue;
+            }
+            if (wantsInstrument) {
+                if (instrument) {
+                    if (playing_.load()) {
+                        const auto [first,last] = windows[trackIndex];
+                        for (auto index=first;index<last;++index) {
+                            const auto& note=track.notes[index];
+                            if (beat>=note.startBeat && beat<note.endBeat)
+                                instrument->note(note.channel,note.pitch,note.velocity,index+1);
+                        }
+                    }
+                    if (liveNotes) for (const auto& note:*liveNotes)
+                        if (note.trackId==track.id)
+                            instrument->note(note.channel,note.pitch,note.velocity,
+                                (uint64_t{1}<<62) | static_cast<uint64_t>(note.startedSeconds*1000000.0));
+                    if (previewActive && preview->trackId==track.id && nowSeconds>=preview->started)
+                        instrument->note(1,preview->pitch,preview->velocity,
+                            (uint64_t{1}<<61) | static_cast<uint64_t>(preview->started*1000000.0));
+                    instrument->tick(trackLeft,trackRight,beat,timeline.tempoAt(beat),true,seconds,playing_.load());
+                    const auto gain=track.volume*reidom::audio::gainAt(track.gainPoints,beat);
+                    trackLeft *= static_cast<float>(gain*std::sqrt(1.0-track.pan));
+                    trackRight *= static_cast<float>(gain*std::sqrt(1.0+track.pan));
+                }
+            } else {
             if (playing_.load()) {
-                for (const auto& note : track.notes) {
+                const auto [first,last] = windows[trackIndex];
+                for (auto index=first;index<last;++index) {
+                    const auto& note=track.notes[index];
                     if (beat < note.startBeat || beat >= note.endBeat)
                         continue;
-                    const auto elapsed = (beat - note.startBeat) * secondsPerBeat;
-                    const auto duration = (note.endBeat - note.startBeat) * secondsPerBeat;
-                    const auto value = oscillator(
-                        note.voice, note.pitch, elapsed, duration) * note.gain * 0.16;
+                    const auto value = reidom::audio::noteSample(track, note, beat, seconds, oscillator);
                     trackLeft += static_cast<float>(
                         value * std::sqrt((1.0 - note.pan) * 0.5));
                     trackRight += static_cast<float>(
                         value * std::sqrt((1.0 + note.pan) * 0.5));
+                }
+                if (!track.gainPoints.empty() && (trackLeft != 0.0f || trackRight != 0.0f)) {
+                    const auto gain = static_cast<float>(reidom::audio::gainAt(track.gainPoints, beat));
+                    trackLeft *= gain;
+                    trackRight *= gain;
                 }
             }
             if (liveNotes) {
@@ -254,92 +337,87 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
                     if (note.trackId != track.id)
                         continue;
                     const auto elapsed = std::max(0.0, nowSeconds - note.startedSeconds);
-                    const auto value = oscillator(
-                        note.voice, note.pitch, elapsed, elapsed + 1.0) * note.gain * 0.14;
+                    const auto& sampler = reidom::audio::voiceSample(track.sampler,track.drumSamples,note.pitch);
+                    const auto source = track.soundFont.bank
+                        ? reidom::audio::soundFontVoice(track.soundFont,note.pitch,note.velocity,elapsed,elapsed+1.0,elapsed)
+                        : sampler.source
+                        ? reidom::audio::sampleVoice(sampler,note.pitch,elapsed,elapsed+1.0,elapsed)
+                        : oscillator(note.voice,note.pitch,elapsed,elapsed+1.0);
+                    const auto value = source * note.gain * 0.14;
                     trackLeft += static_cast<float>(
                         value * std::sqrt((1.0 - note.pan) * 0.5));
                     trackRight += static_cast<float>(
                         value * std::sqrt((1.0 + note.pan) * 0.5));
                 }
             }
+            if (previewActive && preview->trackId == track.id) {
+                const auto elapsed = nowSeconds - preview->started;
+                if (elapsed >= 0 && elapsed < preview->duration) {
+                    const auto& sampler = reidom::audio::voiceSample(track.sampler,track.drumSamples,preview->pitch);
+                    const auto source = track.soundFont.bank
+                        ? reidom::audio::soundFontVoice(track.soundFont,preview->pitch,preview->velocity,elapsed,preview->duration,elapsed)
+                        : sampler.source
+                        ? reidom::audio::sampleVoice(sampler,preview->pitch,elapsed,preview->duration,elapsed)
+                        : oscillator(preview->voice,preview->pitch,elapsed,preview->duration);
+                    const auto value = source * preview->gain * 0.16;
+                    trackLeft += static_cast<float>(value * std::sqrt((1.0-preview->pan)*0.5));
+                    trackRight += static_cast<float>(value * std::sqrt((1.0+preview->pan)*0.5));
+                }
+            }
+            }
             if (trackIndex < trackEffectProcessors_.size())
                 trackEffectProcessors_[trackIndex].processSample(trackLeft, trackRight);
+            if (inserts[trackIndex]) inserts[trackIndex]->tick(trackLeft,trackRight,beat,timeline.tempoAt(beat),
+                !track.vst3.bypass,seconds,playing_.load());
+            insertDelays_[trackIndex].tick(trackLeft,trackRight,maximumLatency-trackLatency[trackIndex]);
+            if (trackIndex < peaks.size()) peaks[trackIndex] = std::max(peaks[trackIndex],std::max(std::abs(trackLeft),std::abs(trackRight)));
             left += trackLeft;
             right += trackRight;
         }
 
+        // Picker previews have no track. They use the same synth but do not enter
+        // project routing or offline export.
+        if (previewActive && preview->trackId.isEmpty()) {
+            const auto elapsed = nowSeconds - preview->started;
+            if (elapsed >= 0 && elapsed < preview->duration) {
+                const auto value = (preview->soundFont.bank ?
+                    reidom::audio::soundFontVoice(preview->soundFont,preview->pitch,preview->velocity,elapsed,preview->duration,elapsed) :
+                    oscillator(preview->voice, preview->pitch, elapsed, preview->duration)) * preview->gain;
+                left += value;
+                right += value;
+            }
+        }
+        float clickL=0,clickR=0;
         if (playing_.load() && snapshot->metronome) {
-            const auto beatFraction = beat - std::floor(beat);
-            const auto clickSeconds = beatFraction * secondsPerBeat;
+            const auto meter = timeline.meterAt(beat);
+            const auto clickSeconds = seconds - timeline.secondsAt(meter.pulseBeat);
             if (clickSeconds < 0.035) {
-                const auto accent = static_cast<int>(std::floor(beat)) % 4 == 0;
+                const auto accent = meter.pulseBeat == meter.barStart;
                 const auto click = std::sin(
                     juce::MathConstants<double>::twoPi *
                     (accent ? 1320.0 : 990.0) * clickSeconds) *
                     std::exp(-clickSeconds * 80.0) * 0.12;
-                left += click;
-                right += click;
+                clickL=clickR=static_cast<float>(click);
             }
         }
-        outputs[0][sample] = static_cast<float>(std::tanh(left));
+        clickDelay_.tick(clickL,clickR,maximumLatency);
+        left+=clickL; right+=clickR;
+        left *= snapshot->masterGain; right *= snapshot->masterGain;
+        masterPeak = std::max(masterPeak,static_cast<float>(std::max(std::abs(left),std::abs(right))));
+        outputs[0][sample] = static_cast<float>(std::tanh(left + outputs[0][sample]));
         if (numOutputs > 1)
-            outputs[1][sample] = static_cast<float>(std::tanh(right));
-        if (playing_.load())
-            beat += beatsPerSample;
+            outputs[1][sample] = static_cast<float>(std::tanh(right + outputs[1][sample]));
+        if (playing_.load()) {
+            seconds += interval;
+            beat = timeline.beatAtSeconds(seconds);
+        }
     }
-    playheadBeats_.store(beat);
+    playheadBeats_.compare_exchange_strong(initialBeat,beat);
+    for (std::size_t i=0;i<peaks.size();++i) trackPeaks_[i].store(peaks[i]);
+    masterPeak_.store(masterPeak);
+    meterGeneration_.store(snapshot->generation);
 }
 
-void ReidomEngine::handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& message) {
-    if (!message.isNoteOnOrOff())
-        return;
-    const auto snapshot = audioSnapshot_.load();
-    if (!snapshot || snapshot->recordTargets.empty())
-        return;
-    const auto pitch = message.getNoteNumber();
-    const auto channel = message.getChannel();
-    const auto nowBeat = playheadBeats_.load();
-    std::scoped_lock midiLock(midiMutex_);
-    auto live = liveMidiNotes_.load();
-    auto updatedLive = live ? *live : std::vector<LiveMidiNote>{};
-    if (message.isNoteOn()) {
-        for (const auto& target : snapshot->recordTargets) {
-            if (target.monitor) {
-                updatedLive.push_back({
-                    target.trackId, channel, pitch,
-                    target.gain * message.getFloatVelocity(), target.pan,
-                    juce::Time::getMillisecondCounterHiRes() * 0.001, target.voice,
-                });
-            }
-            if (recording_.load()) {
-                activeMidiNotes_.push_back({
-                    target.trackId, channel, pitch,
-                    std::clamp(static_cast<int>(std::lround(message.getFloatVelocity() * 127.0f)), 1, 127),
-                    nowBeat,
-                });
-            }
-        }
-    } else {
-        std::erase_if(updatedLive, [&](const LiveMidiNote& note) {
-            return note.channel == channel && note.pitch == pitch;
-        });
-        for (auto it = activeMidiNotes_.begin(); it != activeMidiNotes_.end();) {
-            if (it->channel != channel || it->pitch != pitch) {
-                ++it;
-                continue;
-            }
-            auto duration = nowBeat - it->startBeat;
-            if (duration <= 0.0 && snapshot->loop)
-                duration += snapshot->endBeat;
-            pendingMidiNotes_.push_back({
-                it->trackId, it->pitch, it->velocity, it->startBeat,
-                std::max(0.03125, duration),
-            });
-            it = activeMidiNotes_.erase(it);
-        }
-    }
-    liveMidiNotes_.store(std::make_shared<const std::vector<LiveMidiNote>>(std::move(updatedLive)));
-}
 
 void ReidomEngine::audioDeviceAboutToStart(juce::AudioIODevice* device) {
     const auto rate = device != nullptr ? device->getCurrentSampleRate() : 44100.0;
@@ -349,6 +427,33 @@ void ReidomEngine::audioDeviceAboutToStart(juce::AudioIODevice* device) {
     effectsResetRequested_.store(false);
 }
 
-void ReidomEngine::audioDeviceStopped() {}
+void ReidomEngine::audioDeviceStopped() {
+    // The JUCE callback cannot take the project mutex or touch undo history.
+    if (plannedOutputSwitch_.load()) {
+        previewNote_.store(nullptr);
+        masterPeak_.store(0.0f);
+        for (auto& peak : trackPeaks_) peak.store(0.0f);
+        return;
+    }
+    audioInterrupted_.store(true);
+    recording_.store(false);
+    playing_.store(false);
+    previewNote_.store(nullptr);
+    masterPeak_.store(0.0f);
+    for (auto& peak : trackPeaks_) peak.store(0.0f);
+}
+
+void ReidomEngine::reconcileAudioInterruption() {
+    if (!audioInterrupted_.exchange(false)) return;
+    ++audioInterruptionCount_;
+    const auto id = newId("device-stop");
+    applyCommand(object({
+        {"schema", "reidom-command/v2"}, {"project_id", project_.id},
+        {"base_revision", project_.revision}, {"source", "device"},
+        {"command_id", id}, {"idempotency_key", id},
+        {"type", "transport.panic"}, {"payload", object({})},
+        {"reason", "Audio device stopped"},
+    }));
+}
 
 }  // namespace reidom::engine

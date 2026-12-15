@@ -1,39 +1,48 @@
-let activeDialog = null;
+import { t } from "../../shared/i18n.js";
+import { bindStudioDialog } from "../../shared/studio-dialog.js";
 
-export function requestNewProject({ dirty = false } = {}) {
-  if (activeDialog) return Promise.resolve(null);
+export function requestNewProject(apply) {
   const dialog = document.createElement("dialog");
-  activeDialog = dialog;
-  dialog.className = "settings-dialog new-project-dialog";
+  dialog.className = "settings-dialog studio-dialog";
   dialog.setAttribute("aria-labelledby", "new-project-title");
   dialog.innerHTML = `
     <form>
-      <h2 id="new-project-title">新建作品</h2>
-      <label>作品名称<input name="name" maxlength="120" value="未命名作品" required autofocus></label>
-      <label>速度（BPM）<input name="tempo" type="number" min="20" max="300" step="1" value="120" required></label>
-      <p>当前作品会先保存到本机。新作品可以交给 AI 编曲，或进入手动编辑添加轨道。</p>
-      <p class="unsaved-warning" ${dirty ? "" : "hidden"}>当前作品有未保存修改。创建后将替换当前作品；需要保留时，请先取消并保存。</p>
-      <footer><button type="button" data-cancel>取消</button><button type="submit">创建作品</button></footer>
+      <header class="studio-dialog-header"><h2 id="new-project-title">${t("create")}</h2></header>
+      <div class="studio-dialog-body">
+        <label>${t("name")}<input name="name" maxlength="120" required></label>
+        <label>${t("tempo")}<input name="tempo" type="number" min="20" max="300" step="1" value="120" required></label>
+      </div>
+      <footer class="studio-dialog-footer"><p data-dialog-status role="status"></p><button type="button" data-dialog-close>${t("cancel")}</button><button type="submit" class="dialog-primary">${t("createConfirm")}</button></footer>
     </form>`;
-  document.body.append(dialog);
+  const modal = bindStudioDialog(dialog);
+  const form = dialog.querySelector("form");
+  const name = form.elements.namedItem("name"), tempo = form.elements.namedItem("tempo");
+  const submit = form.querySelector('[type="submit"]');
+  name.value = t("untitled");
   return new Promise((resolve) => {
     let result = null;
-    dialog.addEventListener("close", () => {
-      activeDialog = null;
-      dialog.remove();
-      document.querySelector("#new-project")?.focus();
-      resolve(result);
-    }, { once: true });
-    dialog.querySelector("[data-cancel]").onclick = () => dialog.close();
-    dialog.querySelector("form").onsubmit = (event) => {
+    dialog.addEventListener("close", () => { dialog.remove(); resolve(result); }, { once:true });
+    form.onsubmit = async event => {
       event.preventDefault();
-      const name = dialog.querySelector('[name="name"]');
-      if (!name.value.trim()) { name.setCustomValidity("请输入作品名称"); name.reportValidity(); return; }
-      result = { name: name.value.trim(), tempo: Number(dialog.querySelector('[name="tempo"]').value) };
-      dialog.close();
+      if (modal.pending) return;
+      if (!name.value.trim()) { name.setCustomValidity(t("missingName")); name.reportValidity(); return; }
+      const draft = {name:name.value.trim(),tempo:tempo.valueAsNumber};
+      modal.setPending(true);
+      modal.message(t("creatingProject"));
+      name.disabled = tempo.disabled = submit.disabled = true;
+      try {
+        result = await apply(draft);
+        dialog.close();
+      } catch (error) {
+        modal.message(`${t("createProjectFailed")}：${error.message || String(error)}`, true);
+      } finally {
+        modal.setPending(false);
+        name.disabled = tempo.disabled = submit.disabled = false;
+        if (dialog.open) submit.focus({preventScroll:true});
+      }
     };
-    dialog.querySelector('[name="name"]').oninput = (event) => event.target.setCustomValidity("");
-    dialog.showModal();
-    dialog.querySelector('[name="name"]').select();
+    form.addEventListener("input", () => { name.setCustomValidity(""); modal.message(); });
+    if (!modal.show({focus:name})) { resolve(null); return; }
+    name.select();
   });
 }

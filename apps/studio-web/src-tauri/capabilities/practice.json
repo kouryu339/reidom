@@ -1,0 +1,10 @@
+{
+  "identifier": "practice",
+  "description": "Only close the local practice window.",
+  "windows": [
+    "practice"
+  ],
+  "permissions": [
+    "core:window:allow-close"
+  ]
+}

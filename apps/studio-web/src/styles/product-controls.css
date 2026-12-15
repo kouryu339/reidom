@@ -144,42 +144,6 @@
   overflow: hidden;
 }
 
-.lower-zone-tabs {
-  border-bottom: 1px solid #080a0c;
-}
-
-.lower-zone-tabs {
-  display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
-}
-
-.active-track-label {
-  display: block;
-  margin-top: 2px;
-  color: var(--blue);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.editor-tools {
-  overflow: auto;
-  justify-content: start;
-  min-width: 0;
-  padding-bottom: 2px;
-  scrollbar-width: thin;
-}
-
-.editor-tools button {
-  flex: 0 0 auto;
-  min-width: 42px;
-  padding: 0 7px;
-}
-
-.editor-tools [data-edit="delete"] {
-  color: #ffdede;
-  border-color: #714747;
-  background: #301820;
-}
 
 #piano-roll {
   display: block;
@@ -1011,8 +975,7 @@ textarea:focus {
     display: none;
   }
 
-  .project-controls,
-  .editor-tools {
+  .project-controls {
     justify-content: start;
     flex-wrap: wrap;
   }

@@ -24,13 +24,39 @@
 
 .arrangement-panel {
   grid-template-rows: 32px minmax(0, 1fr);
+  --arrangement-paper: #141c1a;
+  --arrangement-beat: #23312d;
+  --arrangement-bar: #3c4f47;
 }
 
 .arrangement-grid {
-  grid-auto-rows: 72px;
   align-content: start;
-  background: #091017;
+  background: var(--arrangement-paper);
 }
+
+#arrangement-tracks { display: contents; }
+.arrangement-add-track {
+  position: sticky;
+  inset-inline-start: 0;
+  justify-self: start;
+  width: var(--track-head);
+  padding: 4px 8px;
+}
+[data-edit-mode="ai"] .arrangement-add-track { display: none; }
+#add-track {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--control-height);
+  padding-inline: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  color: var(--muted);
+  background: transparent;
+  text-align: start;
+}
+#add-track:not(:disabled):hover { color: var(--accent); background: var(--chrome-2); }
 
 .arrangement-row {
   min-height: 72px;
@@ -63,15 +89,13 @@
   top: 7px;
   bottom: 7px;
   overflow: hidden;
-  color: #dbe7ee;
-  border-color: color-mix(in srgb, var(--track-color) 58%, #263340);
-  background: color-mix(in srgb, var(--track-color) 19%, #0b1219);
-  box-shadow: none;
 }
 
 .clip > span {
   position: relative;
   z-index: 2;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .clip em {
@@ -84,13 +108,13 @@
   min-height: 0;
   margin: 0;
   overflow: hidden;
-  opacity: 0.72;
+  opacity: 0.76;
   pointer-events: none;
 }
 
 .clip em b {
   min-width: 1px;
-  background: color-mix(in srgb, var(--track-color) 78%, #dbe7ee);
+  background: color-mix(in srgb, var(--clip-color, var(--track-color)) 76%, var(--text));
 }
 
 .editor-panel {
@@ -100,16 +124,6 @@
 .center-workspace.editor-open {
   grid-template-rows: minmax(260px, 1fr) minmax(220px, 38vh);
   gap: 6px;
-}
-
-.center-workspace.editor-open .editor-panel {
-  display: grid;
-  grid-template-rows: 42px minmax(0, 1fr);
-}
-
-#close-editor {
-  min-width: 30px;
-  color: #ffb5b5;
 }
 
 .copilot-collapsed.daw-shell {
@@ -134,15 +148,19 @@
   height: 100%;
   overflow: hidden;
 }
+.bar-scale { cursor: ew-resize; touch-action: none; user-select: none; }
+
+.bar-scale, .lane-beat-grid {
+  --arrangement-grid-lines:
+    linear-gradient(90deg, var(--arrangement-bar) 1px, transparent 1px) 0 0 / var(--bar-width) 100%,
+    linear-gradient(90deg, var(--arrangement-beat) 1px, transparent 1px) 0 0 / var(--beat-width) 100%;
+}
 
 .bar-scale {
   position: relative;
   display: block;
   height: 100%;
-  background:
-    linear-gradient(90deg, rgba(151, 178, 199, 0.055) 1px, transparent 1px) 0 0 / var(--beat-width) 100%,
-    linear-gradient(90deg, rgba(112, 225, 194, 0.14) 1px, transparent 1px) 0 0 / var(--bar-width) 100%,
-    #0b1219;
+  background: var(--arrangement-grid-lines), var(--chrome-0);
 }
 
 .bar-scale span {
@@ -153,10 +171,15 @@
 }
 
 .arrangement-grid {
+  /* Keep the native scrollbar next to the tracks without losing vertical scrolling. */
+  align-self: start;
+  max-block-size: 100%;
   overflow: auto;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
+
+.arrangement-grid::-webkit-scrollbar-corner { background: var(--arrangement-paper); }
 
 .arrangement-row {
   grid-template-columns: var(--track-head) var(--timeline-width);
@@ -172,32 +195,22 @@
 
 .clip-lane,
 .arrangement-row:nth-child(even) .clip-lane {
-  background:
-    linear-gradient(90deg, rgba(151, 178, 199, 0.065) 1px, transparent 1px) 0 0 / var(--beat-width) 100%,
-    linear-gradient(90deg, rgba(112, 225, 194, 0.2) 1px, transparent 1px) 0 0 / var(--bar-width) 100%,
-    linear-gradient(90deg, rgba(255, 255, 255, 0.012) 50%, transparent 50%) 0 0 / calc(var(--bar-width) * 2) 100%,
-    #0b1219;
+  background: var(--arrangement-paper);
 }
 
-.lane-beat-grid {
-  background:
-    linear-gradient(90deg, rgba(151, 178, 199, 0.055) 1px, transparent 1px) 0 0 / var(--beat-width) 100%,
-    linear-gradient(90deg, rgba(112, 225, 194, 0.18) 1px, transparent 1px) 0 0 / var(--bar-width) 100%;
+.arrangement-row:nth-child(even) .clip-lane { background: #17201c; }
+.lane-beat-grid { background: var(--arrangement-grid-lines); }
+.variable-meter .lane-beat-grid { background: var(--variable-grid); }
+.variable-meter .bar-scale { background: var(--variable-grid), var(--chrome-0); }
+.variable-meter .section-lane { background: var(--variable-grid); }
+.ruler-tick[data-meter-change]::after {
+  content: attr(data-meter-change);
+  margin-inline-start: 5px;
+  color: var(--accent);
 }
+.clip-lane .lane-beat-grid { box-shadow: inset 0 -1px var(--line-soft); }
 
-.arrangement-row.selected header {
-  background-color: color-mix(in srgb, var(--track-color) 9%, #0b1219);
-}
-
-.arrangement-row.selected header {
-  box-shadow: inset 3px 0 0 var(--track-color);
-}
-
-.arrangement-row.active:not(.selected) header {
-  background: #111922;
-  box-shadow: none;
-}
-
+.arrangement-row.selected .clip-lane,
 .arrangement-row.active:not(.selected) .clip-lane {
   box-shadow: none;
 }
@@ -209,8 +222,18 @@
   bottom: 0;
   width: 1px;
   pointer-events: none;
-  background: #ff6b5f;
-  box-shadow: 0 0 0 1px rgba(255, 107, 95, 0.12);
+  background: var(--playhead);
+}
+
+.bar-scale .arrangement-playhead::before {
+  position: absolute;
+  top: 0;
+  left: -4px;
+  width: 9px;
+  height: 7px;
+  background: inherit;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  content: "";
 }
 
 .arrangement-range-selection {
@@ -308,13 +331,39 @@
 }
 
 .clip {
+  --clip-ink: var(--clip-color, var(--track-color, var(--accent)));
   border: 0;
   border-radius: 5px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--clip-ink) 22%, var(--chrome-1));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--clip-ink) 44%, var(--line-soft));
 }
 
-.clip:hover,
-.clip.selected {
-  border: 0;
-  filter: brightness(1.18);
-  box-shadow: none;
+.clip:hover {
+  background: color-mix(in srgb, var(--clip-ink) 30%, var(--chrome-1));
 }
+.clip.selected {
+  background: color-mix(in srgb, var(--clip-ink) 34%, var(--chrome-1));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--clip-ink) 50%, var(--text));
+}
+.clip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.clip > i { background: color-mix(in srgb, var(--clip-ink) 70%, transparent); opacity: 0; }
+.clip:is(:hover, .selected) > i { opacity: 1; }
+[data-edit-mode="ai"] .clip > i { visibility: hidden; }
+
+.clip.clip-move-source { opacity: 0.32; }
+.clip.clip-move-preview {
+  z-index: 2;
+  pointer-events: none;
+  color: var(--text);
+  background: var(--primary-surface);
+  border: 1px dashed var(--accent);
+}
+.arrangement-grid[data-clip-drop="blocked"] .clip { cursor: not-allowed; }
+.track-fade, .lane-selected-range { position: absolute; inset-block: 0; pointer-events: none; }
+.track-fade {
+  border-inline: 1px solid rgba(182, 217, 203, 0.6);
+  background: linear-gradient(90deg, rgba(182, 217, 203, 0.24), transparent);
+}
+.track-fade.fade-out { background: linear-gradient(270deg, rgba(182, 217, 203, 0.24), transparent); }
+.lane-selected-range { z-index: 2; border-inline: 1px solid var(--accent); background: rgba(182, 217, 203, 0.16); }

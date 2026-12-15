@@ -1,0 +1,80 @@
+.menu-bar img.brand-mark{width:28px;height:28px;background:none;box-shadow:none;border-radius:0}
+.studio-language{display:flex;align-items:center;gap:3px;color:var(--muted);padding-inline-start:6px;border-radius:var(--control-radius)}
+.studio-language:hover,.studio-language:focus-within{background:var(--chrome-2);color:var(--accent)}
+.studio-language svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6}
+.menu-bar .studio-language select{align-items:center;cursor:pointer;background:transparent;color:inherit;border:none;min-height:30px;padding:0 5px;font-size:12px}
+.menu-bar .title-drag { align-self: stretch; flex: 1 1 48px; min-width: 32px; }
+.menu-bar .brand-cluster, .menu-bar .title-drag, .window-controls { user-select: none; }
+.menu-bar .brand-cluster > * { pointer-events: none; }
+.menu-bar [data-chrome-menu] > summary {
+  display: grid;
+  place-items: center;
+  min-height: var(--control-height);
+  padding-inline: 9px;
+  border-radius: var(--control-radius);
+  list-style: none;
+  cursor: pointer;
+  color: var(--text);
+  font-size: 13px;
+}
+.menu-bar [data-chrome-menu] > summary::-webkit-details-marker { display: none; }
+.menu-bar [data-chrome-menu] > summary:hover,
+.menu-bar [data-chrome-menu][open] > summary { background: var(--chrome-2); }
+.menu-bar #system-settings { display: grid; place-items: center; width: var(--control-height); padding: 0; border: 0; background: transparent; }
+.menu-bar #system-settings:hover:not(:disabled) { background: var(--chrome-2); }
+#system-settings svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.chrome-menu {
+  display: grid;
+  gap: 3px;
+  width: max-content;
+  min-width: 194px;
+  padding: 6px;
+  color: var(--text);
+  background: var(--chrome-1);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+.chrome-menu button { min-height: var(--control-height); text-align: start; background: transparent; border: 0; padding-inline: 8px; }
+.chrome-menu button:not(:disabled):hover, .chrome-menu button:focus-visible { background: var(--chrome-2); }
+#command-palette { display: flex; justify-content: space-between; align-items: center; }
+.menu-bar .agent-deck {
+  --deck-step: 13px;
+  --deck-tilt: 21deg;
+  flex: none;
+  position: relative;
+  width: 64px;
+  height: var(--control-height);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.agent-card {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--chrome-1);
+  box-shadow: 0 1px 3px rgb(36 52 46 / 19%);
+  pointer-events: none;
+  transform: translateX(calc(var(--deck-step) * var(--deck-side, 0)))
+    rotate(calc(var(--deck-tilt) * var(--deck-side, 0)));
+  transition: transform 180ms cubic-bezier(.2,.75,.25,1);
+}
+.agent-card:first-child { --deck-side: -1; }
+.agent-card:last-child { --deck-side: 1; }
+.menu-bar .agent-deck:is(:hover,:focus-visible) { --deck-step: 18px; --deck-tilt: 24deg; background: var(--chrome-2); }
+.agent-deck img { width: 14px; height: 14px; object-fit: contain; }
+@media (prefers-reduced-motion: reduce) { .agent-card { transition: none; } }
+.menu-bar .window-controls:not([hidden]) { display: flex; align-self: stretch; align-items: stretch; }
+.menu-bar:has(.window-controls:not([hidden])) { padding-inline-end: 0; gap: 8px; }
+.menu-bar .window-controls button { display: grid; place-items: center; width: 38px; height: 100%; padding: 0; border: 0; border-radius: 0; color: var(--text); background: transparent; transition: none; }
+.menu-bar .window-controls button:hover { background: var(--chrome-2); }
+.menu-bar .window-controls [data-window="close"]:hover { background: #ae2832; color: white; }
+.window-controls svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.25; }
+.window-controls:not([data-maximized="true"]) .restore-icon, .window-controls[data-maximized="true"] .maximize-icon { display: none; }
+@media (max-width: 1280px) { .menu-bar .title-drag { flex-basis: 32px; } }

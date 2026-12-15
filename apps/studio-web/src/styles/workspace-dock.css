@@ -1,0 +1,59 @@
+/* The timeline measures its viewport; resize once per panel toggle. */
+#app-shell { transition: none; }
+#app-shell.dock-collapsed { --dock-width: 0px; }
+
+.dock-panel {
+  grid-column: 2;
+  grid-row: 2 / 4;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: hidden;
+  border-inline-start: 1px solid var(--line-soft);
+  background: var(--chrome-0);
+}
+
+.dock-panel[hidden] { display: none; }
+#copilot-pane { width: auto; position: static; padding: 0; }
+#copilot-pane > #conversation { color-scheme: light; }
+
+.workspace-rail {
+  grid-column: 3;
+  grid-row: 2 / 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-block: 8px;
+  border-inline-start: 1px solid var(--line-soft);
+  background: var(--chrome-1);
+}
+.workspace-rail button {
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 38px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  color: var(--muted);
+  background: transparent;
+}
+.workspace-rail button[aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--primary-surface);
+  border-color: transparent;
+}
+.workspace-rail svg { inline-size: 19px; block-size: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.project-library-list { padding-inline-end: 3px; }
+@media(max-width: 1050px){
+  #app-shell:not(.dock-collapsed){--dock-width:288px;--rail-width:44px}
+}
+#app-shell:not(.dock-collapsed) .global-status{right:calc(var(--dock-width) + var(--rail-width) + 12px);max-width:min(420px,calc(100vw - var(--dock-width) - var(--rail-width) - 24px))}
+#conversation [part="header"]{border-radius:0;border:0;border-bottom:1px solid var(--line-soft);min-height:50px}
+#conversation [part="shell"]{border:0;border-radius:0;background:var(--chrome-0);color:var(--text)}
+#conversation [part="message-list"]{overflow:auto;min-block-size:0;overscroll-behavior:contain}
+#conversation [part="message-list"] .empty:has(+ .error){min-height:0;height:auto;flex:1}
+#conversation [part="composer"] .composer{border-color:var(--line);box-shadow:0 2px 8px #152b2310}
+.project-library-panel footer { padding-block-start: 8px; border-block-start: 1px solid var(--line-soft); }

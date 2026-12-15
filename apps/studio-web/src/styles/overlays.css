@@ -1,0 +1,36 @@
+.anchored-overlay:not(.is-overlay-open) { display: none; }
+.anchored-overlay.is-overlay-open {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+/* The legacy fallback is portaled out of the workspace's clipping containers. */
+.anchored-overlay.is-overlay-open:not([popover]) { z-index: 1000; }
+
+.settings-dialog {
+  max-inline-size: calc(100vw - 32px);
+  max-block-size: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+#conversation .orbit-provider-modal {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 16px;
+  overflow: auto;
+  background: rgb(4 9 7 / 72%);
+}
+#conversation .orbit-provider-modal > .provider-editor {
+  max-height: calc(100dvh - 48px);
+}
+#conversation .orbit-offline-draft { align-self: flex-end; margin: 0 12px 8px; }

@@ -1,3 +1,5 @@
+import { connectStudio } from "./src/host/connect.js";
+
 export class ReidomService {
   constructor() {
     this.isNative = "__TAURI_INTERNALS__" in window;
@@ -5,7 +7,11 @@ export class ReidomService {
   }
 
   async hydrate() {
-    if (!this.isNative) return;
+    if (!this.isNative) {
+      this.host=await connectStudio();
+      this.invoke=this.host?.invoke;
+      return;
+    }
     const core = await import("@tauri-apps/api/core");
     this.invoke = core.invoke;
   }
@@ -30,6 +36,7 @@ export class ReidomService {
   async configureDevices(settings) {
     return this.#call("engine_configure_devices", {
       outputDevice: settings.outputDevice || "",
+      followSystemOutput: settings.followSystemOutput,
       sampleRate: Number(settings.sampleRate || 0),
       bufferSize: Number(settings.bufferSize || 0),
       midiInputIds: settings.midiInputIds || [],
@@ -51,11 +58,10 @@ export class ReidomService {
     });
   }
 
-  async importMidiFile(file) {
-    const bytes = new Uint8Array(await file.arrayBuffer());
+  async importMidiProject(source) {
     const snapshot = await this.#call("engine_import_midi", {
-      fileName: file.name,
-      dataBase64: bytesToBase64(bytes),
+      fileName: source.file_name,
+      dataBase64: source.data_base64,
     });
     return projectResponse(snapshot);
   }
@@ -68,22 +74,35 @@ export class ReidomService {
     return projectResponse(await this.#call("engine_new_project", { name, tempo }));
   }
 
-  async importProjectFile(file) {
-    const envelope = JSON.parse(await file.text());
-    const project = envelope.project || envelope;
-    return projectResponse(await this.#call("engine_import_project", { project }));
+  async importProject(project) {
+    return this.#call("engine_import_project", { project });
   }
 
   async exportProject() {
     return this.#call("engine_export_project");
   }
 
-  async renderWav() {
-    return this.#call("engine_render_wav");
+  async renderWav(options = {}) {
+    return this.#call("engine_render_wav", { options });
+  }
+  async renderStatus(jobId, cancel = false) { return this.#call("engine_render_status", { jobId, cancel }); }
+  async audioTelemetry() { return this.#call("engine_audio_telemetry"); }
+  async listSoundPacks() { return this.#call("list_sound_packs"); }
+  async chooseSoundPacksFolder(title) { return this.#call("choose_sound_packs_directory", { title }); }
+  async importSoundSource(title) { return this.#call("import_sound_source", { title }); }
+  async transportState() { return this.#call("engine_transport_state"); }
+  async auditionInstrument(projectId, editEpoch, instrument, soundfont, trackId) {
+    return this.#call("engine_audition_instrument", {projectId, editEpoch, instrument, soundfont, trackId});
+  }
+  async audition(trackId, pitch, velocity = 90) { return this.#call("engine_audition", { trackId, pitch, velocity }); }
+  async chooseVst3(bundle) { return this.#call("vst3_choose", {bundle}); }
+  async renderVst3(selection, classId, music) { return this.#call("vst3_render", {selection,classId,music}); }
+  async trackVst3(target, action, selection, classId) {
+    return projectResponse(await this.#call("vst3_track", {target,action,selection,classId}));
   }
 
-  async writeAutosave() {
-    await this.#call("project_library", { action: "save", id: null });
+  async writeAutosave({ saveLibrary = true } = {}) {
+    if (saveLibrary && !this.host) await this.#call("project_library", { action: "save", id: null });
     return this.#call("engine_write_autosave");
   }
 
@@ -96,6 +115,7 @@ export class ReidomService {
   }
 
   async restoreAutosave() {
+    if (this.host) return null;
     const snapshot = await this.#call("engine_restore_autosave");
     return snapshot ? projectResponse(snapshot) : null;
   }
@@ -136,7 +156,7 @@ export class ReidomService {
   }
 
   async #call(command, payload = {}) {
-    if (!this.invoke) throw new Error("JUCE engine is available only in the Reidom desktop app");
+    if (!this.invoke) throw new Error("Connect Reidom Host or open the desktop app");
     return this.invoke(command, payload);
   }
 }
@@ -226,15 +246,6 @@ export class ReidomRuntimeBridge {
     }
     return this.invoke(command, payload);
   }
-}
-
-function bytesToBase64(bytes) {
-  let binary = "";
-  const chunkSize = 0x8000;
-  for (let index = 0; index < bytes.length; index += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize));
-  }
-  return btoa(binary);
 }
 
 function normalizeStatus(value) {

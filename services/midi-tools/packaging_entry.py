@@ -31,10 +31,15 @@ os.environ.setdefault(
     "COREWORK_AGENT_TOOL_PROTO",
     str(_bundle_root() / "corework_agent_tool_v1.proto"),
 )
-threading.Thread(target=_watch_parent, name="reidom-parent-watch", daemon=True).start()
-
-from reidom_midi_tools.project_tools import main
-
-
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 4 and sys.argv[1:3] == ["--mcp", "--connection"]:
+        from reidom_midi_tools.mcp_stdio import run
+
+        run(Path(sys.argv[3]))
+    elif len(sys.argv) == 1:
+        from reidom_midi_tools.project_tools import main
+
+        threading.Thread(target=_watch_parent, name="reidom-parent-watch", daemon=True).start()
+        main()
+    else:
+        sys.exit("Expected --mcp --connection <path>")

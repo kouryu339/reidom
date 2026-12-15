@@ -19,7 +19,7 @@ def test_registered_arranger_uses_only_json_project_tools() -> None:
     assert frontmatter["name"] == profile["role"]
     assert frontmatter["kind"] == "role"
     assert frontmatter["description"].strip()
-    assert ast.literal_eval(frontmatter["tools"]) == ["GrepJson", "ProjectEdit"]
+    assert ast.literal_eval(frontmatter["tools"]) == ["GrepJson", "ProjectEdit", "DisbandSeparate"]
     assert profile["features"] == []
     assert registration["skills"]["builtin_system"] is False
     assert not (skill_root / "feature" / "midi_arrangement" / "SKILL.md").exists()

@@ -1,0 +1,15 @@
+[package]
+name="reidom"
+version="0.1.0"
+edition="2021"
+rust-version="1.90"
+
+[dependencies]
+reidom-host={path="../../crates/reidom-host"}
+serde_json="1"
+uuid={version="1",features=["v4"]}
+axum={version="0.8",default-features=false,features=["http1","json","tokio","original-uri"]}
+tokio={version="1",features=["rt-multi-thread","net","time","sync","signal"]}
+mime_guess="2"
+tempfile="3"
+base64="0.22"

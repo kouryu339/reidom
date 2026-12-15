@@ -1,0 +1,73 @@
+.chord-variation-dialog {
+  width: min(510px, calc(100vw - 28px));
+  max-height: calc(100vh - 28px);
+  overflow: auto;
+}
+
+.chord-variation-dialog .variation-source {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.variation-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-width: 0;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.variation-options select { min-width: 0; }
+.variation-options .variation-toggle {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+}
+
+.variation-toggle input[type="checkbox"] { width: auto; min-height: 16px; accent-color: var(--accent); }
+.variation-seed { grid-column: 1 / -1; display: flex; align-items: end; gap: 8px; }
+.variation-seed input { max-width: 145px; }
+.variation-seed[hidden], .variation-preview[hidden] { display: none; }
+.variation-options [hidden] { display: none; }
+
+.variation-preview {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #101915;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+}
+
+.variation-preview-head { display: flex; justify-content: space-between; gap: 12px; }
+.variation-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-inline-start: 6rem;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.variation-legend { display: flex; gap: 10px; color: var(--muted); }
+.variation-legend b { color: var(--accent); font-weight: 500; }
+.variation-rows { display: grid; }
+.variation-preview-row {
+  min-height: 20px;
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.variation-timeline { position: relative; height: 100%; border-block-end: 1px solid var(--line-soft); }
+.variation-timeline i { position: absolute; height: 4px; border-radius: 1px; }
+.variation-before { top: 4px; background: #82958b; }
+.variation-after { bottom: 4px; background: var(--accent); }
+.chord-variation-dialog [data-error] { color: #efaaa0; }
+
+@media (max-width: 440px) {
+  .variation-options { grid-template-columns: minmax(0, 1fr); }
+}

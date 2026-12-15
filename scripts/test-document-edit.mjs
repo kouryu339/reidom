@@ -77,5 +77,67 @@ try {
   assert.equal((await doc()).song.tracks[0].name,'Manual name');
   const published=JSON.parse(await readFile(path.join(directory,'current.json'),'utf8'));
   assert.deepEqual(published,await doc());
+  await call({method:'edit.mode',source:'user',mode:'ai'});
+  const update = async performance => edit(await doc(),[{op:'upsert',target:'notes',clip_id:'phrase',items:[{id:'note',performance}]}]);
+  const note = async () => (await doc()).song.clips[0].notes.find(n=>n.id==='note');
+  const render = async name => {
+    const output_path=path.join(directory,name+'.wav');
+    let job=(await call({method:'project.render_wav',output_path,sample_rate:22050,bit_depth:16,
+      start_beats:16,end_beats:18,tail_seconds:0})).result;
+    for(let i=0;!job.complete && i<200;i++) {
+      await new Promise(resolve=>setTimeout(resolve,25));
+      job=(await call({method:'render.status',job_id:job.job_id})).result;
+    }
+    assert.equal(job.success,true,job.error);
+    const bytes=await readFile(output_path);
+    return bytes.subarray(bytes.indexOf('data')+8);
+  };
+  const plain=await render('plain');
+  assert.ok(plain.some(v=>v));
+  for(const performance of [{expression:[[1,1],[0,0]]},{gate:2},{pitch_bend:[[0,300]]},{unknown:true}]) {
+    const before=await doc();
+    assert.equal((await update(performance)).ok,false);
+    assert.deepEqual(await doc(),before);
+  }
+  const performance={legato:true,glide_ms:85,vibrato:{delay_ms:80,rate_hz:5.5,depth_cents:24},
+    expression:[[0,.65],[.6,1],[1,.45]],pitch_bend:[[0,-40],[1,0]]};
+  const applied=await update(performance);
+  assert.equal(applied.ok,true,JSON.stringify(applied.error));
+  assert.deepEqual((await note()).performance,performance);
+  assert.ok(!(await render('expressive')).equals(plain));
+  const saved=(await call({method:'project.export_json'})).result.project;
+  assert.ok((await update({})).ok);
+  assert.equal((await note()).performance,undefined);
+  assert.ok((await call({method:'project.import_json',source:'restore',project:saved})).ok);
+  assert.deepEqual((await note()).performance,performance);
+  await call({method:'edit.mode',source:'user',mode:'manual'});
+  const edits=(await doc()).song.clips[0].notes.map(n=>({note_id:n.id,start_beats:n.start_beats,
+    duration_beats:n.duration_beats,velocity:n.velocity,performance:{gate:.48}}));
+  assert.ok((await user('notes.batch_update',{clip_id:'phrase',edits})).ok);
+  assert.deepEqual((await note()).performance,{gate:.48});
+  assert.ok((await call({method:'history.undo'})).ok);
+  assert.deepEqual((await note()).performance,performance);
+  await call({method:'edit.mode',source:'user',mode:'ai'});
+  const pair = async (first,second) => {
+    const result=await edit(await doc(),[{op:'upsert',target:'notes',clip_id:'phrase',items:[
+      {id:'note',performance:first},{id:'continuation',start_beats:17,performance:second}]}]);
+    assert.equal(result.ok,true,JSON.stringify(result.error));
+  };
+  await pair({},{});
+  const reference=await render('reference');
+  for(const [name,first,second] of [
+    ['legato',{legato:true},{legato:true}],['slide',{},{glide_ms:85}],
+    ['vibrato',{vibrato:{delay_ms:60}},{}],['expression',{expression:[[0,.25],[1,1]]},{}],
+    ['gate',{gate:.48},{}],['sustain',{sustain_beats:.25},{}],
+    ['pressure',{aftertouch:[[0,.1],[1,1]]},{}],['modulation',{modulation:[[0,.4]]},{}],
+    ['bend',{pitch_bend:[[0,-80],[1,0]]},{}]
+  ]) {
+    await pair(first,second);
+    assert.ok(!(await render(name)).equals(reference),name);
+  }
+  await pair({},{});
+  assert.ok((await render('reset')).equals(reference),'reset restores identical PCM');
+  console.log('PASS: 9 isolated performance renders and bit-identical reset');
+  console.log('PASS: performance validation, WAV difference, JSON restore, manual batch and undo');
   console.log('PASS: atomic JSON creation/update/rollback; extension/continuation/manual resize preserve original notes; manual/AI exclusion; stale epoch rejection; read-only playback; undo/redo; published document');
 } finally { await call({method:'engine.shutdown'}).catch(()=>{}); engine.kill(); }

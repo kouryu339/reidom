@@ -1,0 +1,155 @@
+.track-effects-panel {
+  display: none;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-block-start: 1px solid var(--line-soft);
+  background: var(--chrome-0);
+  container: track-mix / inline-size;
+}
+
+.center-workspace.effects-open > .track-effects-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.center-workspace.effects-open > .editor-panel,
+.center-workspace.clip-properties-open > .editor-panel { display: none; }
+
+.mix-panel-header {
+  display: grid;
+  grid-template-columns: auto minmax(55px, 1fr) minmax(32px, 88px) auto;
+  align-items: center;
+  column-gap: 10px;
+  padding: 8px 16px;
+  background: var(--chrome-1);
+  border-block-end: 1px solid var(--line-soft);
+}
+
+.mix-panel-title {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+
+.mix-panel-context, .mix-field > span, .mix-preset > span { color: var(--muted); }
+.mix-panel-context { font-size: 11px; white-space: nowrap; }
+.mix-track-meter { min-width: 0; }
+.mix-header-actions { display: flex; gap: 5px; }
+.mix-header-actions button { white-space: nowrap; }
+.mix-header-actions [hidden] { display: none; }
+
+.track-effects-body {
+  display: grid;
+  grid-template-columns: clamp(224px, 32%, 352px) minmax(0, 1fr);
+  align-content: start;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.mix-track-controls, .mix-effects {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 14px 16px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.mix-track-controls { border-inline-end: 1px solid var(--line-soft); }
+.mix-effects h3 { margin: 0; font-size: 12px; }
+.mix-vst3 { grid-column: 2; border-block-start: 1px solid var(--line-soft); }
+.mix-vst3[hidden] { display: none; }
+.mix-track-controls { grid-row: span 2; gap: 10px; }
+.mix-track-switches > :last-child { margin-inline-start: auto; }
+@container track-mix (min-width: 1000px) {
+  .track-effects-body:has(.mix-vst3:not([hidden])) { grid-template-columns: clamp(280px, 29%, 352px) minmax(0, 1fr) clamp(180px, 22%, 320px); }
+  .mix-vst3 { grid-column: 3; border-block-start: 0; border-inline-start: 1px solid var(--line-soft); }
+  .mix-track-controls { grid-row: auto; }
+}
+.vst3-instrument-source { display: grid; gap: 6px; padding-block: 8px; border-block-start: 1px solid var(--line-soft); }
+.vst3-instrument-source[hidden] { display: none; }
+.vst3-instrument-source h3 { margin: 0; font-size: 12px; }
+.vst3-instrument-source p,
+.mix-vst3 p { margin: 0; overflow-wrap: anywhere; }
+.mix-vst3 button[aria-pressed="true"] { color: var(--accent); }
+.mix-field, .mix-preset {
+  display: grid;
+  grid-template-columns: 55px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+}
+
+.track-effects-panel button, .mix-field input, .mix-preset select {
+  min-height: 28px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.mix-field button, .mix-field input, .mix-preset select {
+  padding: 0 6px;
+  text-align: start;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mix-range { display: grid; gap: 2px; }
+.mix-range-caption { display: flex; justify-content: space-between; gap: 7px; }
+.mix-range output { color: var(--muted); font-variant-numeric: tabular-nums; }
+.mix-range input { width: 100%; padding: 0; margin: 0; accent-color: var(--accent); }
+.mix-track-switches { display: flex; gap: 6px; }
+.mix-switch { white-space: nowrap; }
+.mix-switch[aria-pressed="true"] { color: #14221c; background: var(--accent); }
+
+.mix-effect {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding-block-start: 6px;
+  border-block-start: 1px solid var(--line-soft);
+}
+
+.mix-effect summary {
+  min-height: 28px;
+  line-height: 28px;
+  padding-inline-start: 4px;
+  cursor: pointer;
+}
+
+.mix-effect-settings { display: grid; gap: 8px; padding: 6px 4px 4px; }
+.mix-effect > .mix-switch { min-width: 58px; }
+
+.track-fx-button {
+  min-width: 39px !important;
+  width: auto !important;
+  padding: 0 4px !important;
+  font-size: 10px !important;
+  white-space: nowrap;
+}
+
+@container track-mix (max-width: 455px) {
+  .track-effects-body { grid-template-columns: minmax(0, 1fr); }
+  .mix-vst3 { grid-column: 1; }
+  .mix-track-controls { grid-row: auto; }
+  .mix-track-controls { border-inline-end: 0; border-block-end: 1px solid var(--line-soft); }
+  .mix-panel-context { display: none; }
+  .mix-panel-header { grid-template-columns: minmax(55px, 1fr) minmax(24px, 13%) auto; }
+}
+.gain-automation-dialog { max-height: calc(100vh - 32px); overflow: auto; }
+.gain-automation-dialog h2 { margin: 0; font-size: 18px; }
+.gain-automation-dialog p { margin: 0; color: var(--muted); font-size: 12px; }
+.gain-automation-dialog [data-add-point] { justify-self: start; }
+.gain-automation-plot { padding: 9px; border: 1px solid var(--line-soft); background: var(--slot); }
+.gain-automation-plot svg { display: block; width: 100%; height: 76px; }
+.gain-automation-grid { fill: none; stroke: var(--line); }
+.gain-automation-line { fill: none; stroke: var(--accent); stroke-width: 2px; }
+.gain-automation-points { display: grid; gap: 8px; max-height: 190px; overflow: auto; }
+.gain-automation-points:empty { display: none; }
+.gain-automation-point { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: 8px; }
+.gain-automation-point label { display: grid; gap: 4px; letter-spacing: normal; }
+.gain-automation-point input { width: 100%; min-width: 0; }

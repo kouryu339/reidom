@@ -23,9 +23,9 @@ juce::var array(const std::vector<juce::var>& values) {
 
 }  // namespace
 
-juce::var describeDeviceSettings(juce::AudioDeviceManager& manager) {
+juce::var describeDeviceSettings(juce::AudioDeviceManager& manager, bool followSystem, const juce::String& audioError) {
     std::vector<juce::var> outputDevices;
-    for (auto* type : manager.getAvailableDeviceTypes()) {
+    if (auto* type = manager.getCurrentDeviceTypeObject()) {
         type->scanForDevices();
         for (const auto& name : type->getDeviceNames(false))
             outputDevices.push_back(object({{"type", type->getTypeName()}, {"name", name}}));
@@ -61,6 +61,8 @@ juce::var describeDeviceSettings(juce::AudioDeviceManager& manager) {
         {"audio", object({
             {"device_type", currentType},
             {"output_device", currentOutput},
+            {"follow_system_output", followSystem},
+            {"error", audioError},
             {"sample_rate", currentSampleRate},
             {"buffer_size", currentBufferSize},
             {"output_devices", array(outputDevices)},
@@ -71,31 +73,68 @@ juce::var describeDeviceSettings(juce::AudioDeviceManager& manager) {
     });
 }
 
-std::optional<juce::String> configureDeviceSettings(
+std::optional<juce::String> updateAudioOutput(
     juce::AudioDeviceManager& manager,
-    const juce::String& outputDevice,
+    const juce::String& requestedOutput,
+    bool followSystem,
+    std::atomic_bool& plannedSwitch,
     double sampleRate,
-    int bufferSize,
-    const std::vector<juce::String>& enabledMidiInputIds) {
-    auto setup = manager.getAudioDeviceSetup();
-    if (outputDevice.isNotEmpty())
-        setup.outputDeviceName = outputDevice;
-    if (sampleRate > 0.0)
+    int bufferSize) {
+    auto* type = manager.getCurrentDeviceTypeObject();
+    if (!type)
+        return "No audio backend is available.";
+    type->scanForDevices();
+    const auto names = type->getDeviceNames(false);
+    const auto defaultIndex = type->getDefaultDeviceIndex(false);
+    auto* current = manager.getCurrentAudioDevice();
+    const auto old = manager.getAudioDeviceSetup();
+    auto setup = old;
+    if (followSystem) {
+        if (!juce::isPositiveAndBelow(defaultIndex, names.size()))
+            return "No system audio output is available.";
+        if (current && current->isPlaying() && type->getIndexOfDevice(current, false) == defaultIndex)
+            return std::nullopt;
+        setup.outputDeviceName = names[defaultIndex];
+        // The new device owns its sample rate and buffer, not the old endpoint.
+        setup.sampleRate = 0;
+        setup.bufferSize = 0;
+    } else {
+        if (requestedOutput.isEmpty() || !names.contains(requestedOutput))
+            return "The selected audio output is not available.";
+        setup.outputDeviceName = requestedOutput;
         setup.sampleRate = sampleRate;
-    if (bufferSize > 0)
         setup.bufferSize = bufferSize;
+    }
     setup.useDefaultOutputChannels = true;
 
-    const auto error = manager.setAudioDeviceSetup(setup, true);
-    if (error.isNotEmpty())
-        return error;
+    // If numbered duplicate names have reordered, close first to force a new physical endpoint.
+    const bool reopen = current && setup.outputDeviceName == old.outputDeviceName &&
+        (!current->isPlaying() || (followSystem && type->getIndexOfDevice(current, false) != defaultIndex));
+    const bool canRestore = current && names.contains(old.outputDeviceName);
+    struct SwitchScope {
+        std::atomic_bool& planned;
+        explicit SwitchScope(std::atomic_bool& value) : planned(value) { planned.store(true); }
+        ~SwitchScope() { planned.store(false); }
+    } scope(plannedSwitch);
+    if (reopen) manager.closeAudioDevice();
+    const auto failure = manager.setAudioDeviceSetup(setup, false);
+    if (failure.isEmpty())
+        return std::nullopt;
+    // Opening a new endpoint can discard the old device. Recover when it is still present.
+    if (canRestore) {
+        const auto rollback = manager.setAudioDeviceSetup(old, false);
+        if (rollback.isNotEmpty())
+            return failure + " / " + rollback;
+    }
+    return failure;
+}
 
+void configureMidiInputs(juce::AudioDeviceManager& manager, const std::vector<juce::String>& enabledMidiInputIds) {
     for (const auto& device : juce::MidiInput::getAvailableDevices()) {
         const auto enabled = std::ranges::find(enabledMidiInputIds, device.identifier) !=
             enabledMidiInputIds.end();
         manager.setMidiInputDeviceEnabled(device.identifier, enabled);
     }
-    return std::nullopt;
 }
 
 }  // namespace reidom::audio

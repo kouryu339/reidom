@@ -1,0 +1,44 @@
+/* Style the native top-layer picker, including selects created inside modal dialogs. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select:where(:not([multiple]):not([size]), [size="1"]:not([multiple])),
+  select:where(:not([multiple]):not([size]), [size="1"]:not([multiple]))::picker(select) {
+    appearance: base-select;
+  }
+
+  :is(.track-workbench,.editor-panel,.studio-dialog) select:not([multiple]):not([size]) {
+    align-items:center;
+    padding-block:0;
+    line-height:1.3;
+  }
+  select::picker(select) {
+    margin-block: 3px;
+    padding: 4px;
+    max-block-size: min(20rem, 55dvh);
+    max-inline-size: calc(100vw - 16px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--chrome-1);
+    color: var(--text);
+    box-shadow: 0 5px 16px rgb(36 52 46 / 14%);
+    font: inherit;
+  }
+
+  select:not([multiple]):is(:not([size]), [size="1"]) option {
+    min-height: 30px;
+    padding: 5px 9px;
+    gap: 8px;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    overflow-wrap: anywhere;
+  }
+  select:not([multiple]):is(:not([size]), [size="1"]) option:not(:disabled):hover { background: var(--chrome-2); }
+  select:not([multiple]):is(:not([size]), [size="1"]) option:checked { background: var(--primary-surface); color: var(--accent); }
+  select option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  select option:disabled { color: var(--dim); }
+  select::picker-icon { color: var(--muted); }
+  select:open::picker-icon { rotate: 180deg; }
+}
