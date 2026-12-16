@@ -7,7 +7,7 @@ use axum::{
 };
 use serde_json::{json, Value};
 use std::{
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -23,7 +23,11 @@ struct Host {
 pub fn serve(session: Session) -> Result<(), String> {
     let root = std::env::var_os("REIDOM_WEB_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../studio-web/dist"))
+        .unwrap_or(crate::resource_root()?.join(if option_env!("REIDOM_UPDATE_PUBLIC_KEY").is_some() {
+            "web"
+        } else {
+            "apps/studio-web/dist"
+        }))
         .canonicalize()
         .map_err(|_| "Build studio-web first")?;
     if !root.join("index.html").is_file() {

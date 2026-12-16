@@ -13,6 +13,14 @@ reidom apply FILE COMMAND.json OUTPUT.reidom
 reidom render FILE OUTPUT.wav | midi FILE OUTPUT.mid
 reidom serve FILE [--write] [--offline]
 reidom export-web FILE OUTPUT.html";
+fn resource_root() -> Result<std::path::PathBuf, String> {
+    if option_env!("REIDOM_UPDATE_PUBLIC_KEY").is_some() {
+        return env::current_exe().map_err(|e| e.to_string())?
+            .ancestors().nth(2).map(Path::to_path_buf).ok_or_else(|| "Missing install directory".into());
+    }
+    Ok(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+}
+
 fn main() {
     if let Err(e) = run() {
         eprintln!("{e}");

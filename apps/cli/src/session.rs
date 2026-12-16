@@ -42,7 +42,7 @@ impl Session {
             .and_then(|l| l.local_addr())
             .map_err(|e| e.to_string())?
             .port();
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = crate::resource_root()?;
         let mut engine =
             EngineState::file_session(&root, uuid::Uuid::new_v4().to_string(), port, offline);
         let status = engine.status();

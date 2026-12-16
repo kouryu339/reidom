@@ -53,6 +53,10 @@ impl ReidomPaths {
 }
 
 pub fn repo_root() -> Result<PathBuf, String> {
+    if option_env!("REIDOM_UPDATE_PUBLIC_KEY").is_some() {
+        return env::current_exe().map_err(|e| e.to_string())?
+            .parent().map(Path::to_path_buf).ok_or_else(|| "Missing install directory".into());
+    }
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .and_then(Path::parent)
