@@ -5,7 +5,9 @@ use serde_json::{json, Value};
 use session::{write_new, Session};
 use std::{env, fs, path::Path, time::Duration};
 
-const HELP: &str = "reidom create FILE [NAME] [BPM] | demo FILE
+const HELP: &str = "reidom --version | check-update
+reidom update [--yes | --rollback]
+reidom create FILE [NAME] [BPM] | demo FILE
 reidom inspect FILE | snapshot FILE
 reidom apply FILE COMMAND.json OUTPUT.reidom
 reidom render FILE OUTPUT.wav | midi FILE OUTPUT.mid
@@ -22,6 +24,44 @@ fn run() -> Result<(), String> {
     let op = args.first().map(String::as_str).unwrap_or("--help");
     if matches!(op, "--help" | "-h") {
         println!("{HELP}");
+        return Ok(());
+    }
+    if matches!(op, "--version" | "-V" | "check-update") {
+        if args.len() != 1 { return Err(HELP.into()); }
+        let current = env!("CARGO_PKG_VERSION");
+        if op == "check-update" {
+            println!("{}", reidom_host::updates::check(current)?);
+        } else {
+            println!("reidom {current}");
+        }
+        return Ok(());
+    }
+    if op == "update" {
+        use reidom_host::updates::{check, portable::{apply, Edition}};
+        let current = env!("CARGO_PKG_VERSION");
+        let flag = args.get(1).map(String::as_str);
+        if args.len() > 2 || !matches!(flag, None | Some("--yes" | "--rollback")) {
+            return Err(HELP.into());
+        }
+        let target = if flag == Some("--rollback") {
+            None
+        } else {
+            let release = check(current)?;
+            if release["update_available"] != true || release["prerelease"] != false {
+                println!("No newer stable release.");
+                return Ok(());
+            }
+            let latest = release["latest"].as_str().ok_or("Missing version")?;
+            if flag.is_none() {
+                println!("Install Reidom CLI {latest} for the next launch? [y/N]");
+                let mut answer = String::new();
+                std::io::stdin().read_line(&mut answer).map_err(|e|e.to_string())?;
+                if !answer.trim().eq_ignore_ascii_case("y") { return Ok(()); }
+            }
+            Some(latest.to_owned())
+        };
+        let version = apply(Edition::Cli, current, target.as_deref()).map_err(|e|format!("{e:#}"))?;
+        println!("Next launch via reidom.cmd: {version}");
         return Ok(());
     }
     let path = Path::new(args.get(1).ok_or(HELP)?);

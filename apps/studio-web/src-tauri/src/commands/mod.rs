@@ -11,6 +11,7 @@ pub mod engine;
 pub mod audio;
 pub mod encode;
 pub mod system;
+pub mod updates;
 pub mod projects;
 pub mod history;
 pub mod providers;

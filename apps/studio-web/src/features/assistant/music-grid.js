@@ -1,4 +1,4 @@
-import { locale } from "../../shared/i18n.js";
+import { locale, t } from "../../shared/i18n.js";
 import { lastGridStart } from "../../shared/note-time.js";
 import { draftBar, DRUM_LANES } from "./music-material.js";
 
@@ -13,8 +13,9 @@ const palette = {
 
 export function draftRows(draft, floor = 48) {
   if (draft.view === "rhythm") {
-    return (draft.instrument === "drums" ? DRUM_LANES : [{ id: "hit", label: "落点" }])
-      .map(row => ({ ...row, height: 50 }));
+    const labels = { hihat:"draftHat", snare:"draftSnare", kick:"draftKick", hit:"draftHit" };
+    return (draft.instrument === "drums" ? DRUM_LANES : [{ id: "hit" }])
+      .map(row => ({ ...row, label:t(labels[row.id]), height: 50 }));
   }
   return Array.from({ length: 36 }, (_, i) => floor + 35 - i).map(pitch => ({
     id: pitch, pitch, label: `${chromatic[pitch % 12]}${Math.floor(pitch / 12) - 1}`,
@@ -115,7 +116,7 @@ export function paintDraft(canvas, layout, draft, { cursor, selected, live=[], g
     }
   }
   ctx.fillStyle = palette.head; ctx.fillRect(0, top, layout.width, ruler);
-  ctx.fillStyle = palette.text; ctx.fillText(draft.view === "notes" ? "音高" : "节奏", 10, top + 21);
+  ctx.fillStyle = palette.text; ctx.fillText(t(draft.view === "notes" ? "draftPitchAxis" : "draftBeat"), 10, top + 21);
   for (let at = 0; at < duration; at += unit) {
     const index = Math.round(at / unit), first = index % draft.meter.numerator === 0;
     ctx.fillStyle = first ? palette.bar : palette.beat;
@@ -124,6 +125,6 @@ export function paintDraft(canvas, layout, draft, { cursor, selected, live=[], g
     if (pixels * unit >= 12 || first) ctx.fillText(String(index % draft.meter.numerator + 1), x(at) + 5, top + 35);
   }
   for (let i = 0; i < draft.bars; i++) {
-    ctx.fillStyle = palette.light; ctx.fillText(`第 ${i + 1} 小节`, x(i * bar) + 7, top + 15);
+    ctx.fillStyle = palette.light; ctx.fillText(t("draftBarNumber").replace("{n}", i + 1), x(i * bar) + 7, top + 15);
   }
 }

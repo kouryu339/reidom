@@ -185,12 +185,12 @@
           </div>
           <section class="project-controls">
             <label>
-              初始速度
-              <input id="tempo-input" name="tempo" aria-label="初始速度" type="number" value="120" min="20" max="300" step="any" />
+              <span data-chrome-label="initialTempo">初始速度</span>
+              <input id="tempo-input" name="tempo" data-i18n-aria-label="initialTempo" aria-label="初始速度" type="number" value="120" min="20" max="300" step="any" />
             </label>
-            <button id="set-loop-range" title="将时间选择设为循环区间">循环区间</button>
+            <button id="set-loop-range" data-i18n-title="loopSelection" title="将时间选择设为循环区间">循环区间</button>
             <label>
-              网格
+              <span data-chrome-label="noteGrid">网格</span>
               <select id="grid-select">
                 <option value="0.25">1/16</option>
                 <option value="0.5">1/8</option>
@@ -434,7 +434,12 @@
               <div class="model-list"></div>
               <div class="model-options">
                 <label><span data-chrome-label="singLanguage">演唱语言（GAME）</span>
-                  <select><option value="zh">普通话</option><option value="yue">粤语</option><option value="en">English</option><option value="ja">日本語</option></select>
+                  <select>
+                    <option value="zh" data-chrome-label="vocalMandarin">普通话</option>
+                    <option value="yue" data-chrome-label="vocalCantonese">粤语</option>
+                    <option value="en" data-chrome-label="vocalEnglish">英语</option>
+                    <option value="ja" data-chrome-label="vocalJapanese">日语</option>
+                  </select>
                 </label>
                 <label>MIDI BPM<input type="number" min="20" max="300" step="any" value="120" required></label>
               </div>
@@ -459,6 +464,24 @@
             <section id="settings-general" data-settings-page="general" aria-labelledby="settings-general-title" hidden>
               <h3 id="settings-general-title" data-chrome-label="generalSettings">常规</h3>
               <label><span data-chrome-label="language">界面语言</span><select id="ui-language"><option value="zh-CN" lang="zh-CN">中文</option><option value="en" lang="en">English</option></select></label>
+              <div id="release-check" hidden>
+                <div class="release-row">
+                  <strong>Reidom <span data-version></span></strong>
+                  <button type="button" data-check></button>
+                </div>
+                <label class="release-row"><span data-chrome-label="autoUpdateCheck">启动时检查更新</span>
+                  <input type="checkbox" role="switch" checked>
+                </label>
+                <label class="release-row" data-auto-install hidden><span data-chrome-label="autoInstall">自动下载正式版，下次启动生效</span>
+                  <input type="checkbox" role="switch" data-download>
+                </label>
+                <p class="settings-feedback" role="status"></p>
+                <div class="release-row">
+                  <button type="button" data-prepare data-chrome-label="installRelease" hidden>下载并更新</button>
+                  <button type="button" data-rollback hidden></button>
+                  <button type="button" data-releases data-chrome-label="viewReleases" hidden>查看 GitHub 发布页 ↗</button>
+                </div>
+              </div>
             </section>
             <section id="settings-devices" data-settings-page="devices" aria-labelledby="settings-devices-title" class="device-dialog" hidden>
               <h3 id="settings-devices-title" data-chrome-label="audioMidi">音频与 MIDI</h3>

@@ -37,6 +37,7 @@ pub fn run() {
             app.manage(commands::encode::Encodings::default());
             app.manage(commands::vst3::Vst3Session::default());
             app.manage(commands::practice::PracticeOwner::default());
+            app.manage(commands::updates::Checks::default());
             let repo_root = app_paths::repo_root()?;
             let app_data = app.path().app_data_dir()?;
             commands::sound_packs::initialize(&app_handle).map_err(std::io::Error::other)?;
@@ -73,6 +74,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             open_practice_room,
+            commands::updates::check_update,
+            commands::updates::portable_status,
+            commands::updates::prepare_update,
+            commands::updates::open_releases,
             local_models::local_models,
             commands::practice::practice_audio,
             commands::practice_excerpt::practice_excerpt,

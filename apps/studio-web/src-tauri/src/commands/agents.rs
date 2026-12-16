@@ -49,6 +49,7 @@ fn write_agent_setup(root: &Path, endpoint: &str, executable: &Path, connection_
         "library_index":views.join("index.json"), "active_project_view":views.join("current.json"),
         "project_schema":views.join("schema.json"), "editing_guide":views.join("editing-guide.json"),
         "skill_directory":skill,
+        "update_status":super::updates::status_path(root),
         "mcp":{"name":"reidom", "command":executable, "args":["--mcp","--connection",connection]}
     }))?;
     Ok(skill)
@@ -82,6 +83,8 @@ mod tests {
         let setup = read(&manifest);
         let second = write_agent_setup(&root, "127.0.0.1:50121", &exe, "credential-two").unwrap();
         assert_eq!(read(&manifest), setup);
+        let exported: Value = serde_json::from_str(&setup).unwrap();
+        assert_eq!(exported["update_status"], json!(integrations.join("update-status.json")));
         assert_eq!(first, second);
         assert_eq!(first, skill);
         assert_eq!(read(&skill.join("SKILL.md")), SKILL);

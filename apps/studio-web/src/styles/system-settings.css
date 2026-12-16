@@ -99,6 +99,17 @@
   margin:0;color:var(--muted);font-size:12px;line-height:1.6;overflow-wrap:anywhere;
 }
 .settings-feedback:empty{display:none}
+#release-check:not([hidden]){display:grid;gap:14px;padding-top:16px;border-top:1px solid var(--settings-rule)}
+#release-check [data-version]{font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+#system-settings-dialog .release-row:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px}
+#release-check .release-row:last-child{justify-content:flex-start}
+#release-check .settings-feedback{overflow-wrap:anywhere}
+#release-check [data-releases]{justify-self:start;color:var(--accent)}
+#system-settings[data-update],[data-settings-tab][data-update]{position:relative}
+#system-settings[data-update]::after,[data-settings-tab][data-update]::after{
+  content:"";position:absolute;top:4px;right:3px;width:7px;height:7px;border-radius:50%;
+  background:var(--accent);box-shadow:0 0 0 2px var(--chrome-1);pointer-events:none;
+}
 .settings-content .settings-feedback[data-error]{color:var(--red)}
 .settings-content [data-retry-providers],.settings-content [data-retry-devices],.model-copy{justify-self:start}
 #system-settings-dialog .device-disclosure {

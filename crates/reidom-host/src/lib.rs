@@ -1,4 +1,5 @@
 mod studio;
+pub mod updates;
 use std::env;
 use std::io::{Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};

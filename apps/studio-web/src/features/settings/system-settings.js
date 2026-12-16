@@ -3,12 +3,14 @@ import { createDeviceSettingsController } from "./device-settings.js";
 import { createProviderSettings } from "./provider-settings.js";
 import { createLocalModels } from "./local-models.js";
 import { createDisbandSettings } from "./disband-settings.js";
+import { initReleaseCheck } from "./release-check.js";
 
 export function createSystemSettings({ dialog, service, invoke, onProvidersSaved }) {
   const modal = bindStudioDialog(dialog);
   const buttons = [...dialog.querySelectorAll("[data-settings-tab]")];
   const pages = [...dialog.querySelectorAll("[data-settings-page]")];
   const visited = new Set();
+  if (service.isNative && !service.host) initReleaseCheck(dialog, invoke);
   let active = "models";
   function setPending(value) {
     modal.setPending(value);
@@ -54,6 +56,7 @@ export function createSystemSettings({ dialog, service, invoke, onProvidersSaved
     stems.reset();
   });
   return { open(trigger) {
+    if (trigger?.hasAttribute("data-update")) active = "general";
     if (modal.show({trigger,focus:buttons.find(button => button.dataset.settingsTab === active)})) activate(active);
   } };
 }

@@ -114,6 +114,7 @@ const state = {
   service: null,
   runtime: null,
   runtimeStatus: null,
+  engineOnline: null,
   snapshotBundle: null,
   project: emptyProject(),
   selection: emptySelection(),
@@ -620,6 +621,7 @@ async function boot() {
     }));
     initDesktopChrome({win:windowHandle, report:message => statusCenter.error(message)});
   } else initDesktopChrome({});
+  updateHostPill();
   const initialProject = state.project;
   const restored = await state.service.restoreAutosave().catch(() => null);
   if (initialProject === state.project && !state.projectSwitching) {
@@ -654,7 +656,7 @@ async function boot() {
     if(state.runtimeStatus?.healthy)void connectConversation();
   } catch(error) {
     console.warn("AI unavailable; DAW remains usable",error);
-    statusCenter.info("AI 暂未连接，可继续手动编辑");
+    statusCenter.info(t("agentDisconnected"));
   }
 }
 
@@ -1092,6 +1094,7 @@ async function refreshHostContext(renderOptions = {}) {
       if (!renderOptions.deferRender) render(renderOptions);
     }
   } catch {
+    state.engineOnline = false;
     el.hostPill.textContent = t("offline");
     el.hostPill.dataset.state = "offline";
   }
@@ -1365,14 +1368,18 @@ function updateHostPill(context = null) {
     return;
   }
   const runtimeHealthy = state.runtimeStatus?.healthy;
-  const engineOnline = Boolean(context?.snapshot_bundle);
+  if (context) state.engineOnline = Boolean(context.snapshot_bundle);
   if (runtimeHealthy) {
     el.hostPill.textContent = t("ready");
     el.hostPill.dataset.state = "online";
     el.hostPill.title = state.runtimeStatus.runtime || "";
     return;
   }
-  if (engineOnline) {
+  if (state.engineOnline === null && !state.runtimeStatus) {
+    el.hostPill.textContent = t("boot");
+    return;
+  }
+  if (state.engineOnline) {
     el.hostPill.textContent = t("audioReady");
     el.hostPill.dataset.state = "online";
     el.hostPill.title = state.runtimeStatus?.diagnostic || "";

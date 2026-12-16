@@ -2,6 +2,14 @@
 
 Desktop and CLI share the JUCE process client and Studio request mapping in `crates/reidom-host`. JUCE validates edits and owns the active project. CLI opens an explicit file, not the desktop library. No Tauri, Orbit or desktop MCP supervisor is started. Use an exported copy, not the live desktop library's backing files.
 
+## Version checks
+
+Run `reidom --version` offline or `reidom check-update` for a live GitHub check. Neither needs a project or starts the engine. The latter prints JSON with `current`, `latest`, `update_available`, `prerelease`, `release_url` and `checked_at` (Unix seconds). Exit code 0 means the check succeeded; read the boolean to decide whether to notify. On error the process exits nonzero. No package is downloaded.
+
+Desktop uses the same comparison under **Settings → General**. Startup checks reuse a successful result for 24 hours; manual checks bypass it. Both prefer the latest stable release. If GitHub has no stable release, a published preview may be reported explicitly as a pre-release. The CLI never checks in the background.
+
+Versioned Windows x64 packages support [signed portable updates](portable-updates.md). Run `reidom.cmd update` to confirm a stable upgrade, `reidom.cmd update --yes` for an explicitly authorized unattended run, or `reidom.cmd update --rollback` to switch back. Use the root launcher again to activate it. Desktop offers a separate opt-in automatic download switch under General; quit normally and reopen via Start-Reidom.cmd. Preview releases are notification-only.
+
 ## Windows (Rust 1.90+, Node and desktop JUCE prerequisites)
 
 From the repository root after installing frontend dependencies:
