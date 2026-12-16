@@ -156,6 +156,7 @@ button:hover:not(:disabled) { background:var(--chrome-3); color:var(--text); }
 .arrangement-row:has([data-control=mute][aria-pressed=true]) .clip { filter:grayscale(.8); }
 .clip em { opacity:.95; }
 .clip em b { background: color-mix(in srgb, var(--clip-ink) 72%, #263947); }
+.clip em svg { display:block; max-width:none; stroke:color-mix(in srgb, var(--clip-ink) 72%, #263947); }
 .clip > span { font-size: 12px; }
 .track-head-controls [aria-pressed="true"], .mix-switch[aria-pressed="true"], .drum-step-row button[aria-pressed="true"] { color: white; background: var(--accent); }
 

@@ -458,7 +458,7 @@ const {
   render: renderPianoRoll,
   cancelInteraction: cancelPianoRollInteraction,
   selectAllNotes,
-  focusClipPitches,
+  focusClipView,
   clampViewToProject,
 } = pianoRoll;
 const drumSteps = createDrumStepPanel({
@@ -944,15 +944,13 @@ function openSelectedClipEditor() {
   openClipEditor(clip, true);
 }
 
-function openClipEditor(clip, focus = false) {
+function openClipEditor(clip, focus = false, clickedBeat) {
   if (!clip) return;
   const changedClip = state.editorClipId !== clip.clip_id;
   state.activeTrackId = clip.track_id;
   state.editorClipId = clip.clip_id;
-  if (changedClip) {
-    pianoRoll.fitClipView();
-    focusClipPitches();
-  }
+  if (changedClip || !state.editorOpen || Number.isFinite(clickedBeat))
+    focusClipView(clickedBeat);
   setDetailPanel("editor");
   render({ preserveArrangement: true });
   if (focus && !el.canvas.hidden) el.canvas.focus({ preventScroll: true });
@@ -1730,9 +1728,17 @@ function refreshProjectReadout() {
     state.editorOpen ? editorClip() : null);
 }
 
+let lastPlaybackBeat;
 function renderTransportPosition() {
   const preview = displayedSeek();
   const beat = preview ?? transportPositionBeats();
+  if (preview === undefined) {
+    if (state.project.transport?.playing && !state.interaction && !state.clipInteraction) {
+      arrangement.followPlayback(beat, lastPlaybackBeat);
+      pianoRoll.followPlayback(beat, lastPlaybackBeat);
+    }
+    lastPlaybackBeat = state.project.transport?.playing ? beat : undefined;
+  }
   scoreReader.position(beat);
   const { tempo, meter } = transportFacts(state.project,beat);
   if (playheadBpm.textContent !== tempo) playheadBpm.textContent = tempo;

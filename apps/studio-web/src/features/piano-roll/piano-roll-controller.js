@@ -1,3 +1,4 @@
+import { followStart } from "../../shared/playback-follow.js";
 import { isDragLength } from "../../shared/note-time.js";
 import { locale } from "../../shared/i18n.js";
 import { keyOptions, referenceNotes, scalePitchClasses } from "./pitch-guides.js";
@@ -68,7 +69,7 @@ export function createPianoRollController({
   let lastSelection = new Set();
   const pulses = new Map();
   let pulseFrame = 0;
-  let renderedPitchCount = state.view.visiblePitches, pendingPitchFocus = false;
+  let renderedPitchCount = state.view.visiblePitches, pendingFocus;
   let cachedClips, cachedTracks, referenceClip, references;
   keySelect.append(...keyOptions.map(({value,label}) => new Option(label,value)));
   keySelect.onchange = async () => {
@@ -108,13 +109,25 @@ export function createPianoRollController({
     renderPianoRoll();
   }
 
-  function fitClipView() {
+  function fitClipView(opening, rollWidth) {
     const clip = getClip();
     if (!clip) return;
     const length = Math.max(8, projectEndBeat());
     const padded = Math.max(4, clip.duration_beats * 1.14);
-    state.view.zoomX = Math.max(1, length / padded);
-    state.view.scrollBeat = clip.start_beats - (padded - clip.duration_beats) / 2;
+    // Limit initial density to roughly 16 px per sixteenth. Explicit Fit
+    // remains an overview, regardless of the duration of the clip.
+    const limit = opening ? clamp(Math.floor(rollWidth / 64), 8, 24) : Infinity;
+    const span = Math.min(padded, limit);
+    state.view.zoomX = Math.max(1, length / span);
+    const start = clip.start_beats, end = start + clip.duration_beats;
+    if (clip.duration_beats <= span) {
+      state.view.scrollBeat = start - (span - clip.duration_beats) / 2;
+    } else {
+      const cursor = getTransportBeat();
+      const clicked = !state.project.transport?.playing && Number.isFinite(opening.clickedBeat);
+      const anchor = clicked ? opening.clickedBeat : cursor >= start && cursor < end ? cursor : start;
+      state.view.scrollBeat = clamp(anchor - span * (clicked ? 0.5 : 0.2), start, end - span);
+    }
     clampViewToProject();
   }
 
@@ -465,18 +478,19 @@ export function createPianoRollController({
     const { top, rollHeight, pitchCount, velocityHeight, velocityTop } = noteGridLayout(height, state.view.visiblePitches);
     state.view.pitchTop += Math.floor((pitchCount - 1) / 2) - Math.floor((renderedPitchCount - 1) / 2);
     renderedPitchCount = pitchCount;
-    if (pendingPitchFocus) {
-      pendingPitchFocus = false;
+    const axis = linked ? timeline.read() : null;
+    const left = axis?.left ?? 76;
+    const rollWidth = width - left - 16;
+    if (rollWidth < 1) return;
+    if (pendingFocus) {
+      fitClipView(pendingFocus, width - 76 - 16);
+      pendingFocus = undefined;
       fitPitchView(allNotes, trackKeys(getClip()?.track_id), pitchCount);
     }
     const { minPitch, maxPitch, pitchSpan } = visiblePitchRange(pitchCount);
     // Linked view borrows the arrangement transform; independent zoom stays intact.
-    const axis = linked ? timeline.read() : null;
     const fullEndBeat = Math.max(8, projectEndBeat(), axis?.end || 0);
     clampViewToProject();
-    const left = axis?.left ?? 76;
-    const rollWidth = width - left - 16;
-    if (rollWidth < 1) return;
     const visibleDuration = axis ? rollWidth / axis.ppb : Math.max(1, fullEndBeat / state.view.zoomX);
     const visibleStartBeat = axis ? axis.scroll / axis.ppb : state.view.scrollBeat;
     const visibleEndBeat = visibleStartBeat + visibleDuration;
@@ -1104,11 +1118,19 @@ export function createPianoRollController({
   return {
     grid,
     syncTimeline: () => { if (linked && state.editorOpen) renderPianoRoll(); },
+    followPlayback(beat, previous) {
+      const m = state.rollMetrics;
+      if (!state.editorOpen || linked || !m || m.visibleEndBeat >= m.fullEndBeat && beat >= m.visibleStartBeat && beat <= m.visibleEndBeat) return;
+      const next = followStart(beat, previous, m.visibleStartBeat, m.visibleDuration);
+      if (next !== undefined) {
+        panTo(next);
+        renderPianoRoll();
+      }
+    },
     unlinkTimeline: () => setLinked(false),
     render: renderPianoRoll,
     updatePlayhead,
     runViewAction,
-    fitClipView,
     handleWheel: handlePianoRollWheel,
     handlePointerDown: handlePianoRollPointerDown,
     handlePointerMove: handlePianoRollPointerMove,
@@ -1125,7 +1147,7 @@ export function createPianoRollController({
       renderPianoRoll();
     },
     selectAllNotes,
-    focusClipPitches: () => { pendingPitchFocus = true; },
+    focusClipView: clickedBeat => { pendingFocus = { clickedBeat }; },
     clampViewToProject,
   };
 }

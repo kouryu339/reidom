@@ -54,7 +54,7 @@ try {
         }).toString()+")();</script>");
       await route.fulfill({contentType:"text/html",body});
     });
-    await page.addInitScript(({ chordMode, agentSetup, manualFlow, settingsFlow, soundsFlow, rangeFlow, vst3Flow }) => {
+    await page.addInitScript(({ chordMode, agentSetup, manualFlow, settingsFlow, soundsFlow, rangeFlow, vst3Flow, followFlow }) => {
       const fixture = {
         project_id: "fixture-music", revision: 12, name: "音乐草稿验收", key_signature: "C major",
         tracks: ["贝斯","鼓组","吉他"].map((name,i) => ({ name, track_id:"track"+i,
@@ -102,6 +102,13 @@ try {
       let closeCallback;
       window.calls = [];
       window.studioFixture = {project:fixture, generation:4, libraryName:"Before"};
+      if (followFlow) {
+        fixture.time_signatures = [{start_beats:0,numerator:6,denominator:8}];
+        fixture.clips[0].duration_beats = 240;
+        fixture.clips[0].notes = Array.from({length:480},(_,i)=>({
+          note_id:"n"+i, pitch:60+i%12, velocity:90, start_beats:i/2, duration_beats:.25
+        }));
+      }
       const audio = {follow_system_output:true, output_device:"Fixture headphones", sample_rate:48000,
         buffer_size:480, output_devices:[{name:"Fixture headphones"},{name:"Fixture speakers"}],
         sample_rates:[48000], buffer_sizes:[480]};
@@ -139,7 +146,7 @@ try {
                 : "请安装 Reidom Skill 并验证本机连接。\n\nSkill 目录：C:/fixture/integrations/skills/reidom" };
             case "engine_apply_command": {
               const { type, payload:change } = payload.command;
-              if (rangeFlow && type === "transport.set_state" && typeof change.playing === "boolean") {
+              if ((rangeFlow || followFlow) && type === "transport.set_state" && typeof change.playing === "boolean") {
                 Object.assign(fixture.transport, change);
                 return {snapshot:{ui_snapshot:{project:structuredClone(fixture),selection:editSelection}}};
               }
@@ -199,7 +206,7 @@ try {
             }
             case "engine_transport_state":
               return {project_id:fixture.project_id,revision:fixture.revision,edit_epoch:fixture.editing.edit_epoch,
-                transport:structuredClone(fixture.transport),beat:++fixture.transport.position_beats/16};
+                transport:structuredClone(fixture.transport),beat:followFlow ? fixture.transport.position_beats : ++fixture.transport.position_beats/16};
             case "engine_audio_telemetry": return {project_id:fixture.project_id, revision:fixture.revision,
               edit_epoch:fixture.editing.edit_epoch, library_generation:window.studioFixture.generation, tracks:[]};
             case "engine_device_settings": return {audio:structuredClone(audio),midi_inputs:[]};
@@ -225,10 +232,67 @@ try {
           }
         } };
     }, { chordMode:process.env.REIDOM_CHORD_ONLY || "", agentSetup:Boolean(process.env.REIDOM_AGENT_ONLY),
+      followFlow:Boolean(process.env.REIDOM_FOLLOW_ONLY),
       manualFlow:Boolean(process.env.REIDOM_MANUAL_FLOW_ONLY || process.env.REIDOM_SOUNDS_ONLY),
       settingsFlow:Boolean(process.env.REIDOM_SETTINGS_ONLY), soundsFlow:Boolean(process.env.REIDOM_SOUNDS_ONLY),
       rangeFlow:Boolean(process.env.REIDOM_RANGE_ONLY), vst3Flow:Boolean(process.env.REIDOM_VST3_UI_ONLY) });
     await page.goto(`http://127.0.0.1:${http.address().port}`);
+    if (process.env.REIDOM_FOLLOW_ONLY) {
+      if (width === 1180) await page.emulateMedia({reducedMotion:"reduce"});
+      const clip = page.locator('.clip[data-clip-id="clip0"]');
+      await clip.press("Enter");
+      const roll = page.locator("#piano-roll");
+      await roll.waitFor();
+      const thumbWidth = () => roll.evaluate(c=>{
+        const ctx=c.getContext("2d");
+        const pixels=ctx.getImageData(0,0,c.width,c.height).data;
+        let max=0,run=0;
+        for(let i=0;i<pixels.length;i+=4){
+          run=pixels[i]===130 && pixels[i+1]===158 && pixels[i+2]===146 ? run+1 : 0;
+          max=Math.max(max,run);
+        }
+        return max;
+      });
+      const initialThumb = await thumbWidth();
+      const canvasWidth = await roll.evaluate(c=>c.width);
+      assert(initialThumb > 0 && initialThumb < canvasWidth*.15, "long clip opens at editing scale");
+      const playButton = page.locator('[data-transport="play"]').first();
+      await playButton.click();
+      const move = beat=>page.evaluate(b=>window.studioFixture.project.transport.position_beats=b,beat);
+      await move(185);
+      await page.waitForFunction(()=>document.querySelector("#arrangement-grid").scrollLeft>0 &&
+        !document.querySelector("#roll-playhead").hidden &&
+        parseFloat(document.querySelector("#bar-scale .arrangement-playhead").style.left)===185*32);
+      const preview = await clip.locator("em svg path").evaluate(p=>({
+        stroke:getComputedStyle(p).stroke, width:p.getBBox().width
+      }));
+      assert.notEqual(preview.stroke,"none");
+      assert(preview.width>7600);
+      const grid = page.locator("#arrangement-grid");
+      const edge = await grid.evaluate(g=>(g.scrollLeft+(g.clientWidth-g.querySelector(".clip-lane").offsetLeft)*.9)/32);
+      const before = await grid.evaluate(g=>g.scrollLeft);
+      await move(edge-.2);
+      await page.waitForFunction(x=>Math.abs(parseFloat(document.querySelector("#bar-scale .arrangement-playhead").style.left)-x)<.1,(edge-.2)*32);
+      await move(edge+.1);
+      await page.waitForFunction(x=>document.querySelector("#arrangement-grid").scrollLeft>x,before);
+      if (process.env.REIDOM_FOLLOW_CAPTURE && width===1440)
+        await page.screenshot({path:process.env.REIDOM_FOLLOW_CAPTURE});
+      await grid.evaluate(g=>g.scrollLeft=100);
+      await move(edge+.25);
+      await page.waitForFunction(x=>Math.abs(parseFloat(document.querySelector("#bar-scale .arrangement-playhead").style.left)-x)<.1,(edge+.25)*32);
+      assert.equal(await grid.evaluate(g=>g.scrollLeft),100);
+      await move(0);
+      await page.waitForFunction(()=>document.querySelector("#arrangement-grid").scrollLeft===0 && !document.querySelector("#roll-playhead").hidden);
+      await playButton.click();
+      await page.waitForFunction(()=>document.querySelector('[data-transport="play"]').getAttribute("aria-pressed")==="false");
+      assert.deepEqual(errors,[]);
+      await page.locator('[data-roll-menu="view"] summary').click();
+      await page.locator('[data-view="fit"]').click();
+      assert(await thumbWidth() > canvasWidth*.8, "explicit Fit shows whole clip");
+      console.log("PASS preview, initial scale, fit and follow",width);
+      await page.close();
+      continue;
+    }
     async function selectLanguage(language) {
       await page.locator("#system-settings").click();
       await page.locator('[data-settings-tab="general"]').click();
@@ -1390,12 +1454,16 @@ try {
         }).join(",").includes("true,true");
       }, b);
       assert.ok(seam, "even with both notes selected, the space before the second note shows the background");
+      // Compare identical outline states: selection covers part of the fill.
+      const selectedPixels = await notePixels();
+      const headBefore = await head.evaluate(el=>el.style.transform);
       await page.click(".score-switch button:last-child");
       assert.ok(await roll.isHidden());
       await page.click(".score-switch button:first-child");
       await roll.waitFor();
       assert.equal(await count.textContent(),"已选 2 个音符");
-      assert.deepEqual(await notePixels(),[a,b],"returning to tracks preserves the roll viewport");
+      assert.equal(await head.evaluate(el=>el.style.transform),headBefore);
+      assert.deepEqual(await notePixels(),selectedPixels,"returning to tracks preserves the roll viewport");
       await roll.click({position:a,modifiers:["Control"]});
       await page.waitForFunction(() => document.querySelector("#roll-selection").textContent === "已选 1 个音符");
       await roll.press("Escape");
@@ -1430,6 +1498,7 @@ try {
     process.env.REIDOM_CHORD_ONLY ? "PASS: piano-roll chord name and selection at three desktop sizes" :
     process.env.REIDOM_VST3_UI_ONLY ? "PASS: VST3 instrument selection, attachment and fallback at three desktop sizes" :
     process.env.REIDOM_RANGE_ONLY ? "PASS: sound range notices and pause during polling at three desktop sizes" :
+    process.env.REIDOM_FOLLOW_ONLY ? "PASS: long clip playback at three desktop sizes" :
     process.env.REIDOM_ROLL_ONLY ? "PASS: piano-roll selection and outline at three desktop sizes" :
     process.env.REIDOM_SEEK_ONLY ? "PASS: captured playhead drag in arrangement, roll and independent draft at three desktop sizes" :
     process.env.REIDOM_READOUT_ONLY ? "PASS: project, track, and clip facts at three desktop sizes" :

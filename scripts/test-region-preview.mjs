@@ -1,3 +1,4 @@
+import { followStart } from '../apps/studio-web/src/shared/playback-follow.js';
 import assert from 'node:assert/strict';
 import { regionPreviewBars } from '../apps/studio-web/src/features/arrangement/region-preview.js';
 
@@ -17,4 +18,13 @@ assert.match(regionPreviewBars({start_beats: 16, notes: [
   {pitch: 0, start_beats: 15, duration_beats: 2},
 ]}, 32), /left:-32\.000px;.*width:64\.000px/);
 assert.deepEqual(clip, before);
+const long = {start_beats:0,notes:Array.from({length:480},(_,i)=>({pitch:60+i%12,start_beats:i/2,duration_beats:0.25}))};
+const dense = regionPreviewBars(long, 32);
+assert.equal(dense.match(/M/g).length, 480);
+assert.match(dense,/M7664\.000 /);
+assert.equal(followStart(90,89.9,0,100),72);
+assert.equal(followStart(91,90.9,0,100),undefined);
+assert.equal(followStart(0,91,72,100),0);
+assert.equal(followStart(150,undefined,0,100),132);
+assert.equal(followStart(50,49,0,100),undefined);
 console.log('PASS: clip length does not stretch preview timing; timeline zoom does; crop/empty/low-note handling; source unchanged');

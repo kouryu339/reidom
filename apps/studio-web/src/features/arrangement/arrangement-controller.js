@@ -2,6 +2,7 @@ import { t } from "../../shared/i18n.js";
 import { createContextMenu } from "../../shared/context-menu.js";
 import { createTrackHeader, updateTrackHeader } from "./track-header.js";
 import { confirmAction } from "../../shared/dialogs.js";
+import { followStart } from "../../shared/playback-follow.js";
 import { regionPreviewBars } from "./region-preview.js";
 import { createClipMovePlan, resolveClipDrop, clipEdgeBounds } from "./clip-move.js";
 import { createClipMovePreview } from "./clip-move-preview.js";
@@ -210,12 +211,12 @@ export function createArrangementController({
     }
     autoScrollFrame = requestAnimationFrame(frame);
   }
-  async function openClip(clip) {
+  async function openClip(clip, clickedBeat) {
     const id = state.project.project_id, epoch = state.project.editing?.edit_epoch;
     const applied = await executeProjectCommand("selection.set", { track_ids: [clip.track_id], note_ids: [], clip_ids: [clip.clip_id] }, { quiet: true });
     if (!applied || state.project.project_id !== id || state.project.editing?.edit_epoch !== epoch ||
         !state.project.clips.some(item => item.clip_id === clip.clip_id && item.track_id === clip.track_id)) return;
-    openEditor(clip, true);
+    openEditor(clip, true, clickedBeat);
   }
 
   function renderArrangement() {
@@ -375,7 +376,7 @@ export function createArrangementController({
           clipEl.addEventListener("dblclick", (event) => {
             event.preventDefault();
             event.stopPropagation();
-            void openClip(clip);
+            void openClip(clip, beatAtLanePointer(event, lane));
           });
           lane.append(clipEl);
         });
@@ -737,6 +738,12 @@ export function createArrangementController({
       return { left:trackHeadWidth(), scroll:grid.scrollLeft, ppb:state.arrangementPixelsPerBeat, end:timelineBeats };
     },
     zoomAt,
+    followPlayback(beat, previous) {
+      const grid = el.arrangementGrid;
+      const ppb = state.arrangementPixelsPerBeat;
+      const next = followStart(beat, previous, grid.scrollLeft / ppb, (grid.clientWidth - trackHeadWidth()) / ppb);
+      if (next !== undefined) this.panTo(next);
+    },
     panTo(beat) {
       const next = Math.max(0, beat * state.arrangementPixelsPerBeat);
       updateTimeline(next);
