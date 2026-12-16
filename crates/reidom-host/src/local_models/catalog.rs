@@ -79,6 +79,16 @@ impl Model {
             return Ok(());
         }
         fs::create_dir_all(root)?;
+        let lock = fs::File::options()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(root.join(format!(".install-{}.lock", self.id)))?;
+        lock.try_lock()
+            .map_err(|e| anyhow::anyhow!("Model install lock: {e}"))?;
+        if self.ready(root) {
+            return Ok(());
+        }
         let stage = root.join(format!(".install-{}", uuid::Uuid::new_v4()));
         fs::create_dir(&stage)?;
         let result = self.fetch(&stage, progress).and_then(|_| {

@@ -2,7 +2,7 @@
 
 **一款可以自己编曲，也可以交给 AI 智能体操作的 MIDI 音乐工作站。**
 
-[English](README.md) · [下载 Windows 版](https://github.com/kouryu339/reidom/releases/tag/v0.1.1) · [CLI 与 JavaScript](docs/cli-studio.md) · [接入智能体](docs/dual-agent-integration.md)
+[English](README.md) · [下载 Windows 版](https://github.com/kouryu339/reidom/releases/tag/v0.1.2) · [CLI 与 JavaScript](docs/cli-studio.md) · [接入智能体](docs/dual-agent-integration.md)
 
 > **AI 智能体入口：[从这里开始](#agent-setup)** · [阅读 Reidom Skill](integrations/codex/skills/reidom/SKILL.md)
 >
@@ -19,12 +19,12 @@
 
 ## 选一个版本
 
-目前提供 [Windows x64 v0.1.1](https://github.com/kouryu339/reidom/releases/tag/v0.1.1)。更新包使用 Ed25519 签名，无 Windows 代码签名。首次请完整解压，之后使用根目录启动脚本。[更新说明](docs/portable-updates.md)
+目前提供 [Windows x64 v0.1.2](https://github.com/kouryu339/reidom/releases/tag/v0.1.2)。更新包使用 Ed25519 签名，无 Windows 代码签名。首次请完整解压，之后使用根目录启动脚本。[更新说明](docs/portable-updates.md)
 
 | 版本 | 适合什么场景 | 如何启动 |
 | --- | --- | --- |
-| [桌面版](https://github.com/kouryu339/reidom/releases/download/v0.1.1/Reidom-Desktop-0.1.1-windows-x64.zip) | 日常创作、管理作品、使用内置助手，或让外部智能体通过 MCP 编曲 | 双击 `Start-Reidom.cmd`。需要 WebView2，首次运行会下载并校验 Orbit Runtime。离线安装见包内 README。 |
-| [CLI + Studio JS](https://github.com/kouryu339/reidom/releases/download/v0.1.1/Reidom-CLI-0.1.1-windows-x64.zip) | 从文件打开工程、批量渲染、用浏览器编辑，或把编曲界面嵌入自己的应用 | 在解压目录打开 PowerShell，无需启动 Tauri 或 Orbit 服务。 |
+| [桌面版](https://github.com/kouryu339/reidom/releases/download/v0.1.2/Reidom-Desktop-0.1.2-windows-x64.zip) | 日常创作、管理作品、使用内置助手，或让外部智能体通过 MCP 编曲 | 双击 `Start-Reidom.cmd`。需要 WebView2，首次运行会下载并校验 Orbit Runtime。离线安装见包内 README。 |
+| [CLI + Studio JS](https://github.com/kouryu339/reidom/releases/download/v0.1.2/Reidom-CLI-0.1.2-windows-x64.zip) | 独立 MCP 作品库、文件编辑、批量渲染和浏览器编曲 | 在解压目录打开 PowerShell，无需启动 Tauri 或 Orbit 服务。 |
 
 想直接打开截图中的曲子，把[示例工程原文件](examples/signal-bloom.reidom?raw=true)保存到 **CLI 解压目录**，文件名为 `signal-bloom.reidom`，然后运行：
 
@@ -48,15 +48,19 @@
 
 ## 智能体安装与验证
 
-以下步骤供**已获得用户安装或连接授权**的智能体执行。仅阅读 README 不代表用户授权安装软件或编辑作品。如果只需渲染文件或嵌入编辑器，请走 [CLI + JS](docs/cli-studio.md)；CLI 不提供桌面作品库的 MCP 服务。
+**先看目标，再选入口。** 独立工程文件、无需入库的新作品、浏览器预览和 WAV/MIDI 导出请走 [CLI 路线](integrations/codex/skills/reidom/references/cli.md)。用户要求安装时复制完整的 [Skill 目录](integrations/codex/skills/reidom)。仅使用 CLI 文件命令不需要桌面版、MCP 或本机定位文件。宿主离线时仍能处理已导出的副本，不能直接写作品库底层文件。
+
+**独立 MCP：** 如果 `reidom --help` 列出 `mcp`，可以[单独注册 CLI 服务](docs/cli-studio.md#standalone-mcp)，参数为 `mcp --workspace E:/Music/Reidom`。它有自己的作品库，无需打开桌面版。原 v0.1.1 CLI 压缩包没有该命令。
+
+以下步骤仅用于**用户要求接入桌面版**的情况。阅读本文不代表用户授权安装或修改作品。
 
 1. **先检查现状。** 如果当前客户端已经提供 `reidom_status`，用 `{}` 调用。若返回 `connected: true` 且本机 Skill 已就绪，直接阅读该 Skill，跳过安装。若桌面版已安装但未启动，打开它即可。
-2. **缺少桌面版时再安装。** Windows x64 请从同一版本下载[桌面版 ZIP](https://github.com/kouryu339/reidom/releases/download/v0.1.1/Reidom-Desktop-0.1.1-windows-x64.zip) 和 [SHA256SUMS.txt](https://github.com/kouryu339/reidom/releases/download/v0.1.1/SHA256SUMS.txt)。用 `Get-FileHash -Algorithm SHA256` 核对桌面包对应的校验值，不一致就停止。将整个 ZIP 解压到新的、可长期保留的可写目录，运行 `Start-Reidom.cmd` 并保持桌面版开启。桌面版需要 WebView2，首次运行会下载并校验 Orbit Runtime。连接 MCP 无需 API Key。
-3. **安装桌面版生成的 Skill。** 阅读 `%APPDATA%\ai.reidom.console\integrations\skills\reidom\SKILL.md`。若文件不存在，请用户从标题栏「接入智能体」复制安装提示，不要扫描用户目录。把完整的 `reidom` 文件夹复制到客户端的 Skill 目录，保留已有的本地定制。[仓库模板](integrations/codex/skills/reidom/SKILL.md)没有本机生成的 `references/app.json`，不能只复制模板。
+2. **缺少桌面版时再安装。** Windows x64 请从同一版本下载[桌面版 ZIP](https://github.com/kouryu339/reidom/releases/download/v0.1.2/Reidom-Desktop-0.1.2-windows-x64.zip) 和 [SHA256SUMS.txt](https://github.com/kouryu339/reidom/releases/download/v0.1.2/SHA256SUMS.txt)。用 `Get-FileHash -Algorithm SHA256` 核对桌面包对应的校验值，不一致就停止。将整个 ZIP 解压到新的、可长期保留的可写目录，运行 `Start-Reidom.cmd` 并保持桌面版开启。桌面版需要 WebView2，首次运行会下载并校验 Orbit Runtime。连接 MCP 无需 API Key。
+3. **安装 Reidom Skill。** 复制包含 references 的[完整目录](integrations/codex/skills/reidom)，再从 `%APPDATA%\ai.reidom.console\integrations\skills\reidom` 补入 `references/app.json`。缺少时请用户从桌面版「接入智能体」复制提示。保留本地定制；旧桌面版若只包含 MCP 指南，只取定位文件。
 4. **注册 MCP。** 从 `references/app.json` 的 `setup_path` 找到 `agent-setup.json`，用其中的 `mcp.command` 和 `mcp.args` 原样配置名为 `reidom` 的 stdio 服务。保留其他配置。已有同名服务指向别处时，先向用户确认。私有连接文件由适配器读取，不要打开它、复制令牌或向用户索要密钥。
 5. **在客户端验证。** 加载 `reidom` Skill，调用 `reidom_status`，参数为 `{}`。只有返回 `connected: true` 才算成功。注册后仍看不到工具时，报告「已注册，未验证」，请用户重载客户端或新开会话。若宿主不可达，重新打开桌面版再试。不要创建测试作品。
 
-**后续收到编曲请求时**，遵循已安装 Skill 中的 **Work on a composition**。先识别目标作品，读取最新修订号和编辑指南，再通过 `project_edit` 预检并提交用户授权的改动。不要直接写作品库里的 JSON 文件。
+**后续编辑桌面作品库时**，遵循已安装 Skill 中的 **Work on a composition**。先识别目标作品，读取最新修订号和编辑指南，再通过 `project_edit` 预检并提交用户授权的改动。不要直接写作品库里的 JSON 文件。
 
 ## 让智能体帮你编曲
 
@@ -66,7 +70,7 @@
 
 > 保留旋律和和弦。只改第 7–10 小节的贝斯，让根音和高八度交替出现，第 10 小节最后一拍留空。其他轨道不要动。
 
-内置助手只操作当前作品。**本机 MCP 可以访问整个桌面作品库**，请只连接可信客户端，并明确要修改的作品。手动编辑和录音期间，Reidom 会阻止 AI 写入当前作品。点「完成编辑」后再让它继续。
+内置助手只操作当前作品。**桌面 MCP 可以访问整个桌面作品库**，请只连接可信客户端，并明确要修改的作品。手动编辑和录音期间，Reidom 会阻止 AI 写入当前作品。点「完成编辑」后再让它继续。
 
 [接入指南](docs/dual-agent-integration.md) · [Reidom Skill](integrations/codex/skills/reidom/SKILL.md) · [编辑协议](contracts/project-edit.v1.json)
 
@@ -96,7 +100,7 @@
 
 ## 开发与许可
 
-桌面版与 CLI 共用 [Rust 宿主](crates/reidom-host/) 和 [JUCE 引擎](engine/)。引擎负责工程状态和编辑校验。桌面版管理作品库与 Orbit 服务，CLI 则打开指定文件。Studio JS 也能由自己的应用提供数据和命令回调。
+桌面版与 CLI 共用 [Rust 宿主](crates/reidom-host/) 和 [JUCE 引擎](engine/)。引擎负责工程状态和编辑校验。桌面版管理作品库与 Orbit 服务，CLI 可打开指定文件或提供独立的 MCP 作品库。Studio JS 也能由自己的应用提供数据和命令回调。
 
 [从源码构建](README.md#for-developers) · [嵌入 Studio JS](docs/cli-studio.md#js) · [架构](docs/architecture.md)
 

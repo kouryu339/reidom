@@ -2,6 +2,8 @@
 
 内置 Orbit 和外部智能体共用 JUCE 的文档校验与编辑逻辑。Orbit 仍只操作当前会话的作品；本机 MCP 可编辑整个作品库。
 
+需要处理独立 `.reidom` 文件或导出 WAV / MIDI 时，先走 [CLI 路线](../integrations/codex/skills/reidom/references/cli.md)，无需连接桌面版。若要无头 MCP，先确认 `reidom --help` 包含 `mcp`，按[独立工作区配置](cli-studio.md#standalone-mcp)单独注册 `reidom-cli`。用 `reidom_status` 核对 host 和 workspace。两个作品库不自动同步。以下接入流程仅适用于桌面作品库。
+
 ## 一次接入
 
 1. 点击标题栏右侧的「接入智能体」叠牌按钮，复制同一份安装提示词，发给你使用的、支持本地 stdio MCP 的 AI 工具。无需在 Reidom 内选择客户端或先打开作品，也无需 API key。

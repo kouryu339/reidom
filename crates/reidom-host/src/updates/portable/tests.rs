@@ -42,7 +42,13 @@ fn publisher_to_installer_and_rollback() -> Result<()> {
                 "reidom-midi-tools.exe",
                 "orbit/orbit-runtime.lock.json",
             ],
-            Edition::Cli => &["bin/reidom.exe", "bin/reidom-engine.exe", "web/index.html"],
+            Edition::Cli => &[
+                "bin/reidom.exe",
+                "bin/reidom-engine.exe",
+                "bin/reidom-midi-tools.exe",
+                "bin/DirectML.dll",
+                "web/index.html",
+            ],
         };
         for file in files.iter().copied().chain([edition.launcher()]) {
             let path = old.join(file);

@@ -1,4 +1,6 @@
+pub mod disband;
 mod studio;
+pub mod local_models;
 pub mod updates;
 use std::env;
 use std::io::{Read, Write};
@@ -36,6 +38,9 @@ impl EngineState {
 
     pub fn file_session(repo_root: &Path, token: String, port: u16, offline: bool) -> Self {
         Self::launch(repo_root, token, port, offline, true)
+    }
+    pub fn headless(repo_root: &Path, token: String, port: u16) -> Self {
+        Self::launch(repo_root, token, port, true, false)
     }
     fn launch(repo_root: &Path, token: String, port: u16, offline: bool, isolated: bool) -> Self {
         let executable = resolve_executable(repo_root);

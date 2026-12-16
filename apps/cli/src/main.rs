@@ -1,3 +1,5 @@
+mod disband;
+mod mcp;
 mod server;
 mod session;
 use base64::Engine;
@@ -12,6 +14,8 @@ reidom inspect FILE | snapshot FILE
 reidom apply FILE COMMAND.json OUTPUT.reidom
 reidom render FILE OUTPUT.wav | midi FILE OUTPUT.mid
 reidom serve FILE [--write] [--offline]
+reidom mcp [--workspace DIRECTORY]
+reidom disband-key status | set
 reidom export-web FILE OUTPUT.html";
 fn resource_root() -> Result<std::path::PathBuf, String> {
     if option_env!("REIDOM_UPDATE_PUBLIC_KEY").is_some() {
@@ -71,6 +75,13 @@ fn run() -> Result<(), String> {
         let version = apply(Edition::Cli, current, target.as_deref()).map_err(|e|format!("{e:#}"))?;
         println!("Next launch via reidom.cmd: {version}");
         return Ok(());
+    }
+    if op == "disband-key" {
+        return disband::run(&args[1..]);
+    }
+    mcp::configure_sources();
+    if op == "mcp" {
+        return mcp::run(&args[1..]);
     }
     let path = Path::new(args.get(1).ok_or(HELP)?);
     let mut host = Session::new(op != "serve" || args.iter().any(|s| s == "--offline"))?;

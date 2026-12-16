@@ -9,6 +9,10 @@ use crate::{conversation_store::write_atomic, tool_service::ToolServiceState};
 
 pub(crate) const EDITING_GUIDE: &str = include_str!("../../../../../contracts/project-editing-guide.v1.json");
 const SKILL: &str = include_str!("../../../../../integrations/codex/skills/reidom/SKILL.md");
+const SKILL_REFERENCES: &[(&str, &str)] = &[
+    ("cli.md", include_str!("../../../../../integrations/codex/skills/reidom/references/cli.md")),
+    ("audio.md", include_str!("../../../../../integrations/codex/skills/reidom/references/audio.md")),
+];
 
 fn token() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
@@ -37,7 +41,11 @@ fn write_agent_setup(root: &Path, endpoint: &str, executable: &Path, connection_
     let skill = integration.join("skills").join("reidom");
     let connection = root.join("private").join("mcp-connection.json");
     let views = root.join("projects").join("ai");
-    fs::create_dir_all(&skill).map_err(|error| error.to_string())?;
+    let references = skill.join("references");
+    fs::create_dir_all(&references).map_err(|error| error.to_string())?;
+    for (name, contents) in SKILL_REFERENCES {
+        fs::write(references.join(name), contents).map_err(|error| error.to_string())?;
+    }
     fs::write(skill.join("SKILL.md"), SKILL).map_err(|error| error.to_string())?;
     write_atomic(&skill.join("references").join("app.json"), &json!({"setup_path":setup}))?;
     write_atomic(&connection, &json!({
@@ -88,6 +96,9 @@ mod tests {
         assert_eq!(first, second);
         assert_eq!(first, skill);
         assert_eq!(read(&skill.join("SKILL.md")), SKILL);
+        for (name, contents) in SKILL_REFERENCES {
+            assert_eq!(read(&skill.join("references").join(name)), *contents);
+        }
         let locator: Value = serde_json::from_str(&read(&skill.join("references/app.json"))).unwrap();
         assert_eq!(locator["setup_path"], json!(manifest));
         assert!(!setup.contains("credential-"));

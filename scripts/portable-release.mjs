@@ -28,7 +28,7 @@ if (action === "keygen") {
   const desktop = edition === "Desktop";
   const launcher = desktop ? "Start-Reidom.cmd" : "reidom.cmd";
   const binary = desktop ? "reidom-console.exe" : "bin/reidom.exe";
-  const required = desktop ? ["reidom-engine.exe","reidom-midi-tools.exe","orbit/orbit-runtime.lock.json"] : ["bin/reidom-engine.exe","web/index.html"];
+  const required = desktop ? ["reidom-engine.exe","reidom-midi-tools.exe","orbit/orbit-runtime.lock.json"] : ["bin/reidom-engine.exe","bin/reidom-midi-tools.exe","bin/DirectML.dll","web/index.html"];
   for (const name of [launcher,binary,...required]) assert(existsSync(join(source,name)), "Missing " + name);
   assert(readFileSync(join(source,binary)).includes(process.env.REIDOM_UPDATE_PUBLIC_KEY), "Rebuild with the public key before packaging");
   const root = "Reidom-" + edition;

@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-Reidom has one desktop host and two supervised product services:
+Desktop and CLI are separate Rust hosts. Both use reidom-host for JUCE supervision, ONNX jobs and Windows Disband credentials. CLI file commands run isolated sessions. In stdio MCP mode the CLI starts an offline JUCE library and calls shared handlers through the bundled tool adapter; there is no Desktop or Orbit service dependency.
 
 - Tauri/Rust owns windows, filesystem UX, Runtime integration, process
   supervision, and presentation state.

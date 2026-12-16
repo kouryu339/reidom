@@ -36,6 +36,11 @@ if __name__ == "__main__":
         from reidom_midi_tools.mcp_stdio import run
 
         run(Path(sys.argv[3]))
+    elif sys.argv[1:] == ["--headless-mcp"]:
+        from reidom_midi_tools.headless_mcp import run
+
+        threading.Thread(target=_watch_parent, name="reidom-parent-watch", daemon=True).start()
+        run()
     elif len(sys.argv) == 1:
         from reidom_midi_tools.project_tools import main
 

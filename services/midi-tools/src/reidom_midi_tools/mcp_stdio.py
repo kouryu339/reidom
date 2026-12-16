@@ -44,7 +44,18 @@ def tool_result(value: dict, failed: bool) -> dict:
     }
 
 
+def host_context(tool: str, token: str) -> dict:
+    return {"reidom": {
+        "connection_token": token,
+        "import_source_only": tool == IMPORT_SOURCE,
+        "status_only": tool == STATUS, "create_only": tool == CREATE,
+    }}
+
+
 class ReidomMcp:
+    additional_tools = ()
+    version = "0.1.0"
+
     def __init__(self, connection_path: Path, grpc_api, pb):
         self.connection_path = connection_path
         self.grpc_api = grpc_api
@@ -65,11 +76,7 @@ class ReidomMcp:
             execute_request=self.pb.ExecuteRequest(
                 tool_name={SEPARATE:"DisbandSeparate",LOCAL_MODELS:"LocalModels"}.get(tool,"ProjectEdit"),
                 args_json=json.dumps({("request_json" if tool in (SEPARATE,LOCAL_MODELS) else "edit_json"): json.dumps(arguments, ensure_ascii=False)}),
-                host_context_json=json.dumps({"reidom": {
-                    "connection_token": connection["connection_token"],
-                    "import_source_only": tool == IMPORT_SOURCE,
-                    "status_only": tool == STATUS, "create_only": tool == CREATE,
-                }}),
+                host_context_json=json.dumps(host_context(tool, connection["connection_token"])),
             ),
         )
         with grpc.insecure_channel(connection["endpoint"], options=(("grpc.enable_retries", 0),)) as channel:
@@ -114,7 +121,7 @@ class ReidomMcp:
                 return error(id_, -32602, "Missing protocolVersion")
             self.initialized = True
             result = {"protocolVersion": version if version in VERSIONS else VERSIONS[0],
-                      "serverInfo": {"name": "reidom", "version": "0.1.0"}, "capabilities": {"tools": {}}}
+                      "serverInfo": {"name": "reidom", "version": self.version}, "capabilities": {"tools": {}}}
         elif not self.ready:
             return error(id_, -32002, "MCP is not ready")
         elif method == "tools/list":
@@ -161,11 +168,13 @@ class ReidomMcp:
                 "description": "Verify the local Reidom host is running and this MCP connection is usable, without editing a project.",
                 "annotations": {"readOnlyHint":True, "openWorldHint":False},
             }]}
+            result["tools"].extend(self.additional_tools)
         elif method == "tools/call":
             name, arguments = params.get("name"), params.get("arguments", {})
             if name == STATUS and arguments == {}:
                 result = self.call({}, tool=name)
-            elif name in (TOOL_NAME, CREATE, IMPORT_SOURCE, SEPARATE, LOCAL_MODELS) and isinstance(arguments, dict):
+            elif isinstance(arguments, dict) and (name in (TOOL_NAME, CREATE, IMPORT_SOURCE, SEPARATE, LOCAL_MODELS)
+                                                  or any(t["name"] == name for t in self.additional_tools)):
                 result = self.call(arguments, tool=name)
             else:
                 return error(id_, -32602, "Expected a Reidom tool name and valid arguments")
@@ -180,7 +189,10 @@ def error(id_, code: int, message: str) -> dict:
 
 def run(connection_path: Path) -> None:
     pb, grpc_api = _load_proto_modules()
-    server = ReidomMcp(connection_path, grpc_api, pb)
+    serve_stdio(ReidomMcp(connection_path, grpc_api, pb))
+
+
+def serve_stdio(server: ReidomMcp) -> None:
     while line := sys.stdin.buffer.readline(MAX_LINE + 1):
         if len(line) > MAX_LINE:
             sys.exit("MCP input exceeds size limit")

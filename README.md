@@ -2,7 +2,7 @@
 
 **A MIDI workstation you can play by hand or drive with a coding agent over MCP.**
 
-[简体中文](README.zh-CN.md) · [Windows downloads](https://github.com/kouryu339/reidom/releases/tag/v0.1.1) · [CLI & JavaScript](docs/cli-studio.md) · [Connect an agent](docs/dual-agent-integration.md)
+[简体中文](README.zh-CN.md) · [Windows downloads](https://github.com/kouryu339/reidom/releases/tag/v0.1.2) · [CLI & JavaScript](docs/cli-studio.md) · [Connect an agent](docs/dual-agent-integration.md)
 
 > **AI agents: [start here](#agent-setup)** · [Read the Reidom Skill](integrations/codex/skills/reidom/SKILL.md)
 >
@@ -19,12 +19,12 @@ Listen for the guitar entering in bar 5. In bar 7 the bass jumps up an octave an
 
 ## Get started
 
-[Windows x64 · v0.1.1](https://github.com/kouryu339/reidom/releases/tag/v0.1.1) — extract the entire ZIP before running. Updates use Ed25519 signatures, not Windows Authenticode. Install this release manually once, then use the root launcher. [Update guide](docs/portable-updates.md).
+[Windows x64 · v0.1.2](https://github.com/kouryu339/reidom/releases/tag/v0.1.2) — extract the entire ZIP before running. Updates use Ed25519 signatures, not Windows Authenticode. Install this release manually once, then use the root launcher. [Update guide](docs/portable-updates.md).
 
 | Edition | Choose it for | Start here |
 | --- | --- | --- |
-| [Desktop](https://github.com/kouryu339/reidom/releases/download/v0.1.1/Reidom-Desktop-0.1.1-windows-x64.zip) | A full workstation with a project library, built-in assistant and local MCP server | Run `Start-Reidom.cmd`. Requires WebView2. The first launch downloads and verifies Orbit Runtime. See the included README for offline setup. |
-| [CLI + Studio JS](https://github.com/kouryu339/reidom/releases/download/v0.1.1/Reidom-CLI-0.1.1-windows-x64.zip) | File-based editing, headless rendering or a browser editor inside your own app | Open PowerShell in the extracted folder. No Tauri window or Orbit service required. |
+| [Desktop](https://github.com/kouryu339/reidom/releases/download/v0.1.2/Reidom-Desktop-0.1.2-windows-x64.zip) | A full workstation with a project library, built-in assistant and local MCP server | Run `Start-Reidom.cmd`. Requires WebView2. The first launch downloads and verifies Orbit Runtime. See the included README for offline setup. |
+| [CLI + Studio JS](https://github.com/kouryu339/reidom/releases/download/v0.1.2/Reidom-CLI-0.1.2-windows-x64.zip) | Standalone MCP, file editing, offline rendering and the browser editor | Open PowerShell in the extracted folder. No Tauri window or Orbit service required. |
 
 To open the project pictured above, save the [raw project](examples/signal-bloom.reidom?raw=true) as `signal-bloom.reidom` in the extracted CLI folder. Run:
 
@@ -46,15 +46,19 @@ Switch to **Score** to see the same passage in notation. Choose the full ensembl
 
 ## Agent setup
 
-For an agent **asked to install or connect Reidom**, use the following steps. Reading this README alone is not permission to install software or edit music. If the user only wants to render a file or embed the editor, use the [CLI + JS guide](docs/cli-studio.md) instead. The CLI does not host the desktop MCP service.
+**Choose by target first.** For standalone files, new compositions outside the library, browser previews and WAV/MIDI exports, use the [CLI workflow](integrations/codex/skills/reidom/references/cli.md). Install the complete [Skill directory](integrations/codex/skills/reidom) when requested. CLI file mode needs neither Desktop nor MCP nor a generated locator. If MCP is offline you can still work on an exported copy, never on the library’s backing files.
+
+**Headless MCP:** If `reidom --help` lists `mcp`, [register the CLI as a stdio server](docs/cli-studio.md#standalone-mcp) with `mcp --workspace E:/Music/Reidom`. This library is independent of Desktop. The original v0.1.1 CLI ZIP only supports file mode and Studio JS.
+
+The following steps are for **Desktop connection requests only**. Reading this README does not authorize installations or edits.
 
 1. **Check first.** If the client already offers `reidom_status`, call it with `{}`. If it returns `connected: true` and the local Skill is available, read that Skill and skip installation. If Desktop is installed but closed, start it instead of reinstalling.
-2. **Install Desktop if missing.** On Windows x64, download the [Desktop ZIP](https://github.com/kouryu339/reidom/releases/download/v0.1.1/Reidom-Desktop-0.1.1-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/kouryu339/reidom/releases/download/v0.1.1/SHA256SUMS.txt) from the same release. Compare `Get-FileHash -Algorithm SHA256` with the Desktop entry. Stop on a mismatch. Extract the whole ZIP into a new, permanent, writable folder and run `Start-Reidom.cmd`. The desktop app requires WebView2; first launch downloads and verifies Orbit Runtime. Keep Desktop running. No API key is needed for MCP.
-3. **Install the generated Skill.** Read `%APPDATA%\ai.reidom.console\integrations\skills\reidom\SKILL.md`. If absent, ask the user for the setup prompt from **Connect agent** in Reidom's title bar. Do not scan their profile. Copy the complete generated `reidom` folder into the client's Skill directory, preserving local customizations. The [repository template](integrations/codex/skills/reidom/SKILL.md) alone lacks the machine-specific `references/app.json`.
+2. **Install Desktop if missing.** On Windows x64, download the [Desktop ZIP](https://github.com/kouryu339/reidom/releases/download/v0.1.2/Reidom-Desktop-0.1.2-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/kouryu339/reidom/releases/download/v0.1.2/SHA256SUMS.txt) from the same release. Compare `Get-FileHash -Algorithm SHA256` with the Desktop entry. Stop on a mismatch. Extract the whole ZIP into a new, permanent, writable folder and run `Start-Reidom.cmd`. The desktop app requires WebView2; first launch downloads and verifies Orbit Runtime. Keep Desktop running. No API key is needed for MCP.
+3. **Install the dual-route Skill.** Copy the entire [Skill directory](integrations/codex/skills/reidom), including references. Add `references/app.json` from `%APPDATA%\ai.reidom.console\integrations\skills\reidom`. If missing, ask for the Desktop **Connect agent** prompt. Preserve local customizations. Older Desktop builds export MCP-only instructions; take just the locator from those builds.
 4. **Register MCP.** Follow `references/app.json` → `setup_path` → `agent-setup.json`. Use the manifest's exact `mcp.command` and `mcp.args` for the `reidom` stdio server. Preserve other entries. If an existing registration points elsewhere, confirm before replacing it. The adapter reads the private connection file; never open it, copy tokens or request credentials.
 5. **Verify in the client.** Load the `reidom` Skill and call `reidom_status` with `{}`. Report success only for `connected: true`. If tools are missing, report **registered, not verified** and ask the user to reload the client or start a new session. If the host is unavailable, reopen Desktop and retry. Do not create a test project.
 
-**For subsequent music requests**, use the installed Skill's **Work on a composition** section. Identify the requested project, read its current revision and editing guide, then use `project_edit` to validate and apply authorized changes. Never write directly to library JSON files.
+**For desktop library edits**, use the installed Skill's **Work on a composition** section. Identify the requested project, read its current revision and editing guide, then use `project_edit` to validate and apply authorized changes. Never write directly to library JSON files.
 
 ## Work with an agent
 
@@ -64,7 +68,7 @@ Try this on a project with a bass part:
 
 > Keep the melody and chords. In bars 7–10, alternate the bass between the root and its octave. Leave the last beat of bar 10 empty. Don't change the other tracks.
 
-The built-in assistant works on the current project. **Local MCP can access the entire desktop project library**, so connect only trusted clients and name the target project. Manual editing and recording block AI writes to the active project. Finish editing before asking the agent to make changes.
+The built-in assistant works on the current project. **Desktop MCP can access the entire desktop project library**, so connect only trusted clients and name the target project. Manual editing and recording block AI writes to the active project. Finish editing before asking the agent to make changes.
 
 [Agent setup](docs/dual-agent-integration.md) · [Reidom skill](integrations/codex/skills/reidom/SKILL.md) · [Edit schema](contracts/project-edit.v1.json)
 
@@ -94,7 +98,7 @@ This example used an existing Disband stem (`instrumental.other`) and ran Basic 
 
 ## For developers
 
-Desktop and CLI share the [Rust host](crates/reidom-host/) and the [JUCE engine](engine/). The engine owns project state and validates edits. Desktop adds the project library and Orbit services; the CLI opens an explicit file. Studio JS can also run against a host you provide. See the [embedding example](docs/cli-studio.md#js).
+Desktop and CLI share the [Rust host](crates/reidom-host/) and the [JUCE engine](engine/). The engine owns project state and validates edits. Desktop adds live collaboration and Orbit; the CLI opens files or hosts a separate MCP library. Studio JS can also run against a host you provide. See the [embedding example](docs/cli-studio.md#js).
 
 <details>
 <summary>Repository map and Windows build instructions</summary>
@@ -107,7 +111,7 @@ separately, and the DAW workbench and JUCE engine remain independent.
 ### Repository map
 
 ```text
-apps/cli/               File-based CLI and local Studio server
+apps/cli/               File commands, headless MCP and local Studio server
 crates/reidom-host/     Shared Rust client for the JUCE engine
 engine/                 Headless JUCE 9 project/audio engine
 apps/studio-web/        Tauri v2 product shell and lightweight arranger UI
@@ -115,7 +119,7 @@ services/midi-tools/    Agent Tool surface speaking directly to the JUCE engine
 protocol/               Versioned command/result/event/snapshot contracts
 skills/                 Arranger role and MIDI arrangement behavior
 contracts/              Shared ProjectEdit input and editing guide
-integrations/codex/     Skill for connecting to a live Reidom project
+integrations/codex/     Skill for files, CLI MCP and Desktop MCP
 config/                 Runtime resources, providers, and Agent cluster inputs
 third_party/JUCE/        Pinned JUCE 9.0.0 source dependency
 ```

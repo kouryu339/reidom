@@ -2701,26 +2701,17 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "reidom-console"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "libloading 0.8.9",
- "midly",
- "ort",
- "ort-sys",
  "reidom-host",
- "reqwest",
- "rubato",
  "serde",
  "serde_json",
- "sha2",
- "symphonia",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "uuid",
- "windows-sys 0.61.2",
- "zip",
 ]
 
 [[package]]
@@ -2728,11 +2719,20 @@ name = "reidom-host"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "midly",
+ "ort",
+ "ort-sys",
  "reqwest",
  "ring",
+ "rubato",
  "semver",
+ "serde",
  "serde_json",
+ "sha2",
+ "symphonia",
  "tempfile",
+ "uuid",
+ "windows-sys 0.61.2",
  "zip",
 ]
 
