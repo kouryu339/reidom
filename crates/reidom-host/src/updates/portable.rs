@@ -111,6 +111,16 @@ impl Install {
         );
         Ok(prev.into())
     }
+    fn restart_dir(&self, expected: &str) -> Result<PathBuf> {
+        let data = fs::read_to_string(self.root.join(self.edition.launcher()))?;
+        let folder = data.split('\\').nth(1).context("Missing prepared version")?;
+        ensure!(label(folder)? == expected && folder != self.active &&
+            data == pointer(self.edition, folder, &self.active), "Update launcher changed");
+        let dir = self.root.join("versions").join(folder);
+        self.edition.validate(&dir)?;
+        Ok(dir)
+    }
+
     fn switch(&self, target: &str) -> Result<()> {
         label(target)?;
         self.edition
@@ -133,6 +143,10 @@ fn label(folder: &str) -> Result<&str> {
     );
     Version::parse(v)?;
     Ok(v)
+}
+
+pub fn desktop_restart_dir(current: &str, expected: &str) -> Result<PathBuf> {
+    Install::locate(Edition::Desktop, current)?.restart_dir(expected)
 }
 
 pub fn status(edition: Edition, current: &str) -> serde_json::Value {

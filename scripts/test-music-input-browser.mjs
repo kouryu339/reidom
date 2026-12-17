@@ -54,7 +54,7 @@ try {
         }).toString()+")();</script>");
       await route.fulfill({contentType:"text/html",body});
     });
-    await page.addInitScript(({ chordMode, agentSetup, manualFlow, settingsFlow, soundsFlow, rangeFlow, vst3Flow, followFlow, noOrbit }) => {
+    await page.addInitScript(({ chordMode, agentSetup, manualFlow, settingsFlow, soundsFlow, rangeFlow, vst3Flow, followFlow, noOrbit, restartFlow }) => {
       const fixture = {
         project_id: "fixture-music", revision: 12, name: "音乐草稿验收", key_signature: "C major",
         tracks: ["贝斯","鼓组","吉他"].map((name,i) => ({ name, track_id:"track"+i,
@@ -123,6 +123,12 @@ try {
         transformCallback: handler => { callbacks.set(++callback, handler); return callback; }, invoke: async (command, payload) => {
           window.calls.push({ command, payload });
           switch (command) {
+            case "portable_status": return {supported:restartFlow};
+            case "check_update": return {current:"0.1.4", latest:"0.1.5", update_available:restartFlow, checked_at:1700000000};
+            case "prepare_update": return payload.target;
+            case "restart_update":
+              if (!window.retryRestart) { window.retryRestart=true; throw "Close the practice room first"; }
+              return;
             case "open_practice_room": window.open("/practice.html","practice-test","popup,width=960,height=620")?.focus(); return;
             case "engine_snapshot": return { ui_snapshot:{ project:structuredClone(fixture), selection:structuredClone(editSelection) } };
             case "engine_restore_autosave": return null;
@@ -256,6 +262,7 @@ try {
       followFlow:Boolean(process.env.REIDOM_FOLLOW_ONLY),
       noOrbit:Boolean(process.env.REIDOM_NO_ORBIT_ONLY),
       manualFlow:Boolean(process.env.REIDOM_MANUAL_FLOW_ONLY || process.env.REIDOM_SOUNDS_ONLY),
+      restartFlow:Boolean(process.env.REIDOM_RESTART_ONLY),
       settingsFlow:Boolean(process.env.REIDOM_SETTINGS_ONLY), soundsFlow:Boolean(process.env.REIDOM_SOUNDS_ONLY),
       rangeFlow:Boolean(process.env.REIDOM_RANGE_ONLY), vst3Flow:Boolean(process.env.REIDOM_VST3_UI_ONLY) });
     await page.goto(`http://127.0.0.1:${http.address().port}`);
@@ -368,6 +375,32 @@ try {
       const track = await page.evaluate(() => window.calls.find(call=>call.payload?.command?.type === "tracks.add").payload.command.payload);
       assert.equal(track.instrument,"soundfont");
       assert.deepEqual(track.soundfont,{pack_id:"local."+"a".repeat(64),preset:33});
+      assert.deepEqual(errors,[]);
+      await page.close();
+      continue;
+    }
+    if (process.env.REIDOM_RESTART_ONLY) {
+      const gear = page.locator("#system-settings"), modal = page.locator("#system-settings-dialog");
+      const restart = modal.locator("[data-restart]");
+      await gear.click();
+      await modal.locator('[data-settings-tab="general"]').click();
+      await modal.locator("[data-prepare]").click();
+      await restart.waitFor();
+      if (width===1180 && process.env.REIDOM_VST3_CAPTURE)
+        await modal.screenshot({path:process.env.REIDOM_VST3_CAPTURE+".restart.png"});
+      await modal.locator("[data-later]").click();
+      await modal.waitFor({state:"hidden"});
+      await gear.click();
+      await restart.click();
+      await modal.getByText("请先关闭试奏室，再重启。").waitFor();
+      assert.ok(await restart.evaluate(b => b === document.activeElement));
+      const start = await page.evaluate(() => window.calls.length);
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => window.calls.filter(c=>c.command==="restart_update").length===2);
+      assert.deepEqual(await page.evaluate(n=>window.calls.slice(n).filter(c=>
+        c.command==="project_library" && c.payload.action==="save" ||
+        ["engine_write_autosave","plugin:window|destroy","restart_update"].includes(c.command)).map(c=>c.command), start),
+        ["project_library","engine_write_autosave","restart_update"]);
       assert.deepEqual(errors,[]);
       await page.close();
       continue;
@@ -1630,6 +1663,7 @@ try {
   console.log(process.env.REIDOM_NO_ORBIT_ONLY ? "PASS: optional Orbit, settings, piano roll and playback at three desktop sizes" :
     process.env.REIDOM_RECORD_ONLY ? "PASS: practice keyboard, undo, MIDI and playback at three desktop sizes" :
     process.env.REIDOM_SOUNDS_ONLY ? "PASS: manual source import, custom category and track assignment at three desktop sizes" :
+    process.env.REIDOM_RESTART_ONLY ? "PASS: defer, retry, save and restart at three desktop sizes" :
     process.env.REIDOM_SETTINGS_ONLY ? "PASS: settings navigation, key replacement, retry, provider creation and locale at three desktop sizes" :
     process.env.REIDOM_MANUAL_FLOW_ONLY ? "PASS: first track, empty instrument lane, bar-nine clip, piano-roll entry and selected-note quantize at three desktop sizes" :
     process.env.REIDOM_CHROME_ONLY ? "PASS: title bar deck, project header, locale and window controls at three desktop sizes" :

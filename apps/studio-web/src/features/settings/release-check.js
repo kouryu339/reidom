@@ -3,7 +3,7 @@ import { locale, onLocaleChange, t } from "../../shared/i18n.js";
 
 const preference = "reidom.checkAtStartup";
 
-export function initReleaseCheck(dialog, invoke) {
+export function initReleaseCheck(dialog, invoke, {restart, setPending, later}) {
   const panel = dialog.querySelector("#release-check");
   const gear = document.querySelector("#system-settings");
   const general = dialog.querySelector('[data-settings-tab="general"]');
@@ -11,6 +11,9 @@ export function initReleaseCheck(dialog, invoke) {
   const download = panel.querySelector("[data-download]");
   const install = panel.querySelector("[data-prepare]");
   const rollback = panel.querySelector("[data-rollback]");
+  const restartButton = panel.querySelector("[data-restart]");
+  const defer = panel.querySelector("[data-later]");
+  let restarting = false;
   const installPref = "reidom.installStable";
   let portable, ready, detail, preparing = false;
   try { download.checked = localStorage.getItem(installPref) === "on"; } catch {}
@@ -23,19 +26,25 @@ export function initReleaseCheck(dialog, invoke) {
   try { auto.checked = localStorage.getItem(preference) !== "off"; } catch { auto.checked = false; }
 
   function render() {
+    check.hidden = Boolean(ready);
     check.disabled = busy || preparing || Boolean(ready);
+    restartButton.hidden = defer.hidden = !ready;
+    restartButton.disabled = defer.disabled = restarting;
+    auto.disabled = restarting;
     check.textContent = t(busy ? "checkingRelease" : "checkRelease");
     const available = !ready && Boolean(result?.update_available);
     panel.querySelector("[data-auto-install]").hidden = !portable?.supported;
-    download.disabled = !auto.checked || preparing;
+    download.disabled = !auto.checked || preparing || restarting;
     install.hidden = !portable?.supported || !available || result.prerelease;
     rollback.hidden = !portable?.previous || Boolean(ready);
     rollback.textContent = t("rollbackRelease") + " v" + portable?.previous;
     install.disabled = rollback.disabled = busy || preparing;
-    for (const button of [gear, general]) button.toggleAttribute("data-update", available);
-    releases.hidden = !result && !error;
+    for (const button of [gear, general]) button.toggleAttribute("data-update", available || Boolean(ready));
+    releases.hidden = Boolean(ready) || (!result && !error);
     message.toggleAttribute("data-error", Boolean(error));
-    if (preparing) message.textContent = t("preparingRelease");
+    if (restarting) message.textContent = t("restarting");
+    else if (ready && error) message.textContent = [t(error),detail].filter(Boolean).join(" ");
+    else if (preparing) message.textContent = t("preparingRelease");
     else if (ready) message.textContent = t("releaseReady") + " v" + ready;
     else if (error === "prepareFailed") message.textContent = t(error) + " " + detail;
     else if (error) {
@@ -48,7 +57,7 @@ export function initReleaseCheck(dialog, invoke) {
   }
 
   async function refresh(manual) {
-    if (busy) return;
+    if (busy || ready || preparing) return;
     busy = true;
     error = null;
     render();
@@ -75,6 +84,25 @@ export function initReleaseCheck(dialog, invoke) {
     finally { preparing = false; render(); }
   }
   install.onclick = () => void prepare(result.latest);
+  defer.onclick = later;
+  restartButton.onclick = async () => {
+    if (!ready || restarting) return;
+    restarting = true;
+    error = detail = null;
+    setPending(true);
+    render();
+    try {
+      error = await restart();
+      if (!error) return;
+    } catch (cause) {
+      error = String(cause) === "Close the practice room first" ? "restartPractice" : "restartFailed";
+      if (error === "restartFailed") detail = String(cause);
+    }
+    restarting = false;
+    setPending(false);
+    render();
+    restartButton.focus();
+  };
   rollback.onclick = () => void prepare("rollback");
   download.onchange = () => {
     try { localStorage.setItem(installPref, download.checked ? "on" : "off"); }

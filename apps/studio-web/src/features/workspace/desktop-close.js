@@ -4,25 +4,28 @@ export function createDesktopClose({
 }) {
   let closing = false;
 
-  return async event => {
-    event.preventDefault();
-    if (closing) return;
-    if (blocked()) { notify.info("closeProjectBusy"); return; }
+  return async (event, restart) => {
+    event?.preventDefault();
+    const stop = key => { notify.info(key); return key; };
+    if (closing) return "closeProjectBusy";
+    if (blocked()) return stop("closeProjectBusy");
     closing = true;
     setClosing(true);
     try {
       notify.busy("closeWaitingEdits");
-      if (!await waitFor(drainEdits, drainTimeout)) { notify.info("closeEditTimeout"); return; }
-      if (isRecording()) { notify.info("closeRecording"); return; }
+      if (!await waitFor(drainEdits, drainTimeout)) return stop("closeEditTimeout");
+      if (isRecording()) return stop("closeRecording");
       notify.busy("closeSavingProject");
       try {
-        if (!await waitFor(saveProject, saveTimeout)) { notify.info("closeSaveTimeout"); return; }
+        if (!await waitFor(saveProject, saveTimeout)) return stop("closeSaveTimeout");
       } catch (error) {
+        if (restart) throw error;
         if (!await confirmDiscard(error)) { notify.clear(); return; }
       }
-      await destroy();
+      await (restart ?? destroy)();
       notify.clear();
     } catch (error) {
+      if (restart) { notify.clear(); throw error; }
       notify.error("closeFailed", error);
     } finally {
       setClosing(false);

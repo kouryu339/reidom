@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
 mod app_paths;
+mod restart;
 mod local_models;
 mod conversation_store;
 mod commands;
@@ -29,6 +30,7 @@ async fn open_practice_room(window: tauri::Window, app: tauri::AppHandle, title:
 }
 
 pub fn run() {
+    if restart::run_helper() { return; }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -69,6 +71,7 @@ pub fn run() {
         .on_window_event(|window, event| {
             if window.label() == "practice" && matches!(event, tauri::WindowEvent::Destroyed) { commands::practice::on_destroy(window); }
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                restart::confirm();
                 if let Some(room) = window.app_handle().get_webview_window("practice") { let _ = room.destroy(); }
             }
         })
@@ -77,6 +80,7 @@ pub fn run() {
             commands::updates::check_update,
             commands::updates::portable_status,
             commands::updates::prepare_update,
+            commands::updates::restart_update,
             commands::updates::open_releases,
             local_models::local_models,
             commands::practice::practice_audio,

@@ -581,8 +581,10 @@ boot().catch(error=>statusCenter.error(String(error)));
 async function boot() {
   state.service = new ReidomService();
   await state.service.hydrate();
+  let closeDesktop;
   systemSettings = createSystemSettings({
     dialog:el.settingsDialog,service:state.service,invoke,
+    restart: () => closeDesktop ? closeDesktop(null, () => invoke("restart_update")) : "closeProjectBusy",
     onProvidersSaved:() => void orbitView.refreshProviders(),
   });
   state.runtime = new ReidomRuntimeBridge();
@@ -601,7 +603,7 @@ async function boot() {
   if (state.service.isNative) {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     const windowHandle = getCurrentWindow();
-    await windowHandle.onCloseRequested(createDesktopClose({
+    closeDesktop = createDesktopClose({
       blocked: () => state.projectSwitching || editMode.switching,
       setClosing: closing => { state.projectSwitching = closing; },
       drainEdits: commandQueue.idle,
@@ -618,7 +620,8 @@ async function boot() {
         error: (key, error) => statusCenter.error(`${t(key)} ${error?.message || String(error)}`),
         clear: statusCenter.clear,
       },
-    }));
+    });
+    await windowHandle.onCloseRequested(event => closeDesktop(event));
     initDesktopChrome({win:windowHandle, report:message => statusCenter.error(message)});
   } else initDesktopChrome({});
   updateHostPill();

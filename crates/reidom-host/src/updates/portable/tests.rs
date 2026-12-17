@@ -103,7 +103,15 @@ fn publisher_to_installer_and_rollback() -> Result<()> {
         };
         assert_eq!(launch()?, "version1 probe");
         run(&bytes, &name)?;
-        assert_eq!(launch()?, "version2 probe");
+        match edition {
+            Edition::Cli => assert_eq!(launch()?, "version2 probe"),
+            Edition::Desktop => assert_eq!(
+                fs::read_to_string(install.restart_dir("2.0.0")?.join("Install-Orbit.cmd"))?,
+                "@echo version2 %1\r\n"
+            ),
+        }
+        assert!(install.restart_dir("1.0.0").is_err());
+        assert!(install.restart_dir("2.0.0")?.starts_with(src.join("versions")));
         assert!(install.previous().is_err());
         let active = fs::read_to_string(&launcher)?
             .split('\\')
@@ -117,6 +125,8 @@ fn publisher_to_installer_and_rollback() -> Result<()> {
         };
         assert_eq!(updated.previous()?, "1.0.0");
         updated.switch(&updated.previous()?)?;
+        assert_eq!(updated.restart_dir("1.0.0")?, old);
+        assert!(install.restart_dir("2.0.0").is_err());
         assert_eq!(launch()?, "version1 probe");
         assert_eq!(label(&install.previous()?)?, "2.0.0");
     }

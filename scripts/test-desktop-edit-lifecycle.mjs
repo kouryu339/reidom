@@ -24,8 +24,23 @@ function closeFixture(overrides = {}) {
     },
     ...overrides,
   });
-  return { events, close: () => close({ preventDefault: () => events.push("prevented") }) };
+  return { events, restart: action => close(null, action), close: () => close({ preventDefault: () => events.push("prevented") }) };
 }
+
+test("restart requires a successful save and shares the window close guard", async () => {
+  const fail = closeFixture({saveProject: async () => { throw Error("disk"); }});
+  await assert.rejects(fail.restart(assert.fail), /disk/);
+  assert.ok(!fail.events.includes("asked"));
+  assert.equal(await closeFixture({isRecording:()=>true}).restart(assert.fail), "closeRecording");
+  const edit = deferred();
+  const fixture = closeFixture({drainEdits:()=>edit.promise, drainTimeout:10});
+  assert.equal(await fixture.restart(assert.fail), "closeEditTimeout");
+  edit.resolve();
+  const first = fixture.restart(() => fixture.events.push("restart"));
+  assert.equal(await fixture.restart(assert.fail), "closeProjectBusy");
+  await first;
+  assert.deepEqual(fixture.events.slice(-3), ["saved","restart",false]);
+});
 
 test("timed-out close releases the editor without cancelling or advancing the edit queue", async () => {
   const edit = deferred();

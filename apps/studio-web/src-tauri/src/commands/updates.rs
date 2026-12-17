@@ -11,7 +11,7 @@ use std::{
 use tauri::Manager;
 
 #[derive(Default)]
-pub struct Checks(Arc<Mutex<()>>);
+pub struct Checks(Arc<Mutex<Option<String>>>);
 
 #[tauri::command]
 pub fn portable_status(window: tauri::Window) -> Result<Value, String> {
@@ -33,9 +33,25 @@ pub async fn prepare_update(
     let current = window.app_handle().package_info().version.to_string();
     let lock = checks.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let _guard = lock.try_lock().map_err(|_| "Update already running")?;
+        let mut ready = lock.try_lock().map_err(|_| "Update already running")?;
         let version = (target != "rollback").then_some(target.as_str());
-        portable::apply(Edition::Desktop, &current, version).map_err(|e| format!("{e:#}"))
+        let installed = portable::apply(Edition::Desktop, &current, version).map_err(|e| format!("{e:#}"))?;
+        *ready = Some(installed.clone());
+        Ok(installed)
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn restart_update(window: tauri::Window, checks: tauri::State<'_, Checks>) -> Result<(), String> {
+    if window.label() != "main" { return Err("Main window only".into()); }
+    if window.get_webview_window("practice").is_some() {
+        return Err("Close the practice room first".into());
+    }
+    let lock = checks.0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let ready = lock.try_lock().map_err(|_| "Update already running")?;
+        let target = ready.as_deref().ok_or("No update prepared")?;
+        crate::restart::schedule(target, || window.destroy()).map_err(|e| format!("{e:#}"))
     }).await.map_err(|e| e.to_string())?
 }
 

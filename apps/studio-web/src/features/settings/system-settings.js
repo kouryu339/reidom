@@ -5,12 +5,12 @@ import { createLocalModels } from "./local-models.js";
 import { createDisbandSettings } from "./disband-settings.js";
 import { initReleaseCheck } from "./release-check.js";
 
-export function createSystemSettings({ dialog, service, invoke, onProvidersSaved }) {
+export function createSystemSettings({ dialog, service, invoke, onProvidersSaved, restart }) {
   const modal = bindStudioDialog(dialog);
   const buttons = [...dialog.querySelectorAll("[data-settings-tab]")];
   const pages = [...dialog.querySelectorAll("[data-settings-page]")];
   const visited = new Set();
-  if (service.isNative && !service.host) initReleaseCheck(dialog, invoke);
+  if (service.isNative && !service.host) initReleaseCheck(dialog, invoke, {restart, setPending, later:modal.close});
   let active = "models";
   let orbitMissing = false;
   function setPending(value) {

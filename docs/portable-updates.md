@@ -29,6 +29,8 @@ node scripts/portable-release.mjs pack E:\Private\reidom.pem CLI 0.2.0 E:\stage\
 
 ## Recovery
 
+Starting with Desktop 0.1.5, a prepared update or rollback offers **Restart now** or **Later**. Restart waits for edits and saves the project. Stop recording and close the practice room first. If saving fails, the window stays open. If the new app does not open, run the root Start-Reidom.cmd. When upgrading from 0.1.4 or earlier, exit and run that launcher manually. Updating Reidom does not overwrite a separate Skill installation in Codex.
+
 Launch only via the root Start-Reidom.cmd or reidom.cmd. Downloads do not replace running programs. Each update uses a new folder under versions; only the outer launcher is switched. A failed download leaves the old launcher intact. Use Switch back or reidom.cmd update --rollback to swap with the previous folder. If the app cannot start, run the original launcher inside the previous folder (named in the root launcher's first line) or unzip a trusted release into a new location. Rollback switches software, not project data.
 
 Old versions are retained. Before removing older folders, check shortcuts and agent configurations for absolute paths to old tools. After a switch, reconnect agents using the new desktop setup prompt if needed. Never delete the current or previous folder.
