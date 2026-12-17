@@ -84,6 +84,15 @@ if (process.argv.includes("--native")) {
       engine.once("error",fail);
       engine.once("exit",code=>fail(Error(`engine exited ${code}`)));
     });
+    const drumMidi=Buffer.from(midi);
+    await ok({method:"edit.mode",source:"user",mode:"manual"});
+    drumMidi[drumMidi.indexOf(0x91)]=0x99;
+    drumMidi[drumMidi.indexOf(0x81)]=0x89;
+    await ok({method:"project.import_midi",file_name:"鼓组测试",data_base64:drumMidi.toString("base64")});
+    const kit=(await snapshot()).tracks[0];
+    assert.equal(kit.instrument_ref,"starter.drums");
+    for(const key of [36,38,48,42,51,53,49,75]) assert.equal(kit.playable_keys[key],"1");
+    await ok({method:"edit.mode",source:"user",mode:"ai"});
     await ok({method:"project.new",name:"Keep my song",tempo:105});
     const payload = {...source,start_beats:12};
     assert.equal((await apply(await snapshot(),"tracks.import_midi",payload)).error.code,"edit_mode_conflict");
@@ -174,6 +183,19 @@ if (process.argv.includes("--native")) {
     await ok({method:"history.undo"});
     assert.equal(await exportMidi(),originalMidi);
     console.log("PASS: split boundaries, IDs, repeated cuts, short tails, MIDI continuity, reload, movement, deletion and undo");
+    for (const [instrument, pitches] of Object.entries({
+      piano:[60,64], guitar:[52,59], bass:[36,40], drums:[36,38,42,48,49,51,53,75]
+    })) {
+      const probe=structuredClone(song);
+      probe.tracks[0].instrument_ref="starter."+instrument;
+      const step=4/pitches.length;
+      probe.clips[0].notes=pitches.map((pitch,i)=>({...clip.notes[1],note_id:"hq-"+i,
+        pitch,start_beats:i*step,duration_beats:step,velocity:i%2?106:70}));
+      await reopen(probe);
+      assert.equal((await snapshot()).tracks[0].instrument_ref,"starter."+instrument);
+      await render(instrument);
+    }
+    console.log("PASS: starter piano, guitar, bass and drums render non-silent audio");
     console.log("PASS: native append, rollback, timing and channel preservation, undo/redo, and opening as a new project");
   } finally { await call({method:"engine.shutdown"}).catch(()=>{}); engine.kill(); }
 }

@@ -626,7 +626,8 @@ async function boot() {
   } else initDesktopChrome({});
   updateHostPill();
   const initialProject = state.project;
-  const restored = await state.service.restoreAutosave().catch(() => null);
+  let recoveryError;
+  const restored = await state.service.restoreAutosave().catch(error => { recoveryError = error; return null; });
   if (initialProject === state.project && !state.projectSwitching) {
     if (restored) {
       setProjectState(restored.project, restored.selection);
@@ -635,6 +636,33 @@ async function boot() {
       statusCenter.info("已恢复上次自动保存的工程");
     } else {
       await refreshHostContext();
+    }
+    if (state.service.isNative) {
+      try {
+        await withProjectChange(async () => {
+          const target = await invoke("take_launch_target");
+          if (!target) return;
+          if (recoveryError) throw recoveryError;
+          if (target.data_base64) {
+            const restoreAI = !editMode.manual();
+            if (restoreAI) await state.service.setEditMode("manual");
+            try { await openMidiProjectNow(target); }
+            finally {
+              if (restoreAI) {
+                await state.service.setEditMode("ai");
+                await refreshHostContext();
+              }
+            }
+            return;
+          }
+          const id = target.project ? (await state.service.importProject(target.project)).id : target.id;
+          if (!id) throw new Error(t("projectImportFailed"));
+          await openLibraryProjectNow(id);
+          void projectLibrary.refresh();
+        });
+      } catch (error) {
+        statusCenter.error(t("launchFailed") + " " + (error?.message || String(error)));
+      }
     }
   }
   window.setInterval(refreshTransportPosition, 80);

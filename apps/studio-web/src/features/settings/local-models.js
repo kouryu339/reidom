@@ -52,7 +52,8 @@ export function createLocalModels({dialog,invoke}) {
           rows.append(row);
         }
         const button=row.querySelector("button");
-        row.querySelector("strong").textContent=model.id==="basic-pitch"?"Basic Pitch":model.id.replace("game-","GAME ").replace(/ [a-z]/,s=>s.toUpperCase());
+        const names={"basic-pitch":"Basic Pitch","oaf-drums":"OaF Drums"};
+        row.querySelector("strong").textContent=names[model.id] ?? model.id.replace("game-","GAME ").replace(/ [a-z]/,s=>s.toUpperCase());
         const size=model.bytes<1e6?Math.round(model.bytes/1e3)+" KB":Math.round(model.bytes/1e6)+" MB";
         row.querySelector("small").textContent="v"+model.version+" · "+size+(model.ready?" · "+t("modelReady"):"");
         button.textContent=t(model.ready?"modelRun":job?.state==="failed"&&job.model===model.id?"modelRetry":"modelDownload");
@@ -60,7 +61,7 @@ export function createLocalModels({dialog,invoke}) {
         button.classList.toggle("dialog-primary",model.ready);
         button.onclick=()=>{
           if(model.ready&&!bpm.reportValidity()) return;
-          void load(model.ready ? {action:"transcribe",model:model.id,bpm:bpm.valueAsNumber,...(model.polyphonic?{}:{language:language.value})} :
+          void load(model.ready ? {action:"transcribe",model:model.id,bpm:bpm.valueAsNumber,...(model.id.startsWith("game-")?{language:language.value}:{})} :
             {action:"download",model:model.id});
         };
       }

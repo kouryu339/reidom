@@ -1,5 +1,7 @@
 # Local audio transcription
 
+For isolated kits or drum stems use [OaF Drums](https://huggingface.co/thebluescreen/oaf-drums-onnx/tree/771fd5529062b9f6f0b58f01cc4b9819db046f4a) (~6 MB; Magenta E-GMD checkpoint 569400, ONNX conversion by thebluescreen, Apache-2.0). Download on demand, not bundled. Use `{"action":"transcribe","model":"oaf-drums","path":"E:/audio/drums.flac","bpm":120}` after installation. The result is a draft on MIDI channel 10 (GM 36, 38, 48, 42, 51, 53, 49, 75). Velocities are estimates; note lengths are playback gates. Open hats and individual tom pitches are not separate outputs. Review the performance against the original or drum stem in an editable project.
+
 For polyphonic instrument stems choose [Basic Pitch v0.4.0](https://github.com/spotify/basic-pitch/tree/v0.4.0).
 Use model ID `basic-pitch` for download and transcribe, without language. Prefer
 one isolated pitched instrument per file, not a drum kit. Rust runs the pinned
@@ -38,7 +40,7 @@ Keep the application open during downloads and inference.
 
 ## Development
 
-The Rust module src/local_models in studio-web/src-tauri owns the model catalog,
+The Rust module crates/reidom-host/src/local_models owns the model catalog,
 local worker and files. The existing stdio/gRPC tools forward authenticated
 requests to a loopback-only endpoint; they do not execute model code.
 For GAME, audio is mixed to mono, resampled to 44.1 kHz and segmented near low energy
@@ -46,7 +48,7 @@ with two seconds of context. Only onsets within the current window are emitted.
 The CPU ONNX pipeline uses eight boundary refinement steps. No model weights
 are bundled. Review upstream model terms before redistributing weights.
 
-From src-tauri run cargo test --release --lib local_models. The ignored
+From crates/reidom-host run cargo test --release --lib local_models. The ignored
 native_game test additionally requires GAME_TEST_ROOT (dedicated directory)
 and GAME_TEST_AUDIO (local singing recording), and may download Medium.
 Run node scripts/test-model-mcp.mjs <absolute audio file> from the repository

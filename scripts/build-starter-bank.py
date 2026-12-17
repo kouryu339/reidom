@@ -55,9 +55,22 @@ def source(path):
         for z in zones(ih, ib, ig, p[41], 53):
             voice = samples[z[53]]
             kr, vr = z.get(43, 0x7f00), z.get(44, 0x7f00)
-            if (vr & 255) <= 90 <= (vr >> 8):
-                voices.append((kr & 255, kr >> 8, z, voice))
-    return voices, np.frombuffer(parts[b"sdta"][b"smpl"], dtype="<i2")
+            voices.append((kr & 255, kr >> 8, vr & 255, vr >> 8, z, voice))
+    return voices, samples, np.frombuffer(parts[b"sdta"][b"smpl"], dtype="<i2")
+
+
+def regions(voices, drums):
+    if drums:
+        for key, upstream in DRUM_KEYS.items():
+            for low, high, probe in [(1, 49, 35), (50, 79, 65), (80, 104, 93), (105, 127, 119)]:
+                zone, voice = next((z, sh) for lo, hi, v0, v1, z, sh in voices
+                                   if lo <= upstream <= hi and v0 <= probe <= v1)
+                yield key, key, low, high, zone, voice
+    else:
+        first, last = min(r[0] for r in voices), max(r[1] for r in voices)
+        for lo, hi, v0, v1, z, sh in voices:
+            if sh[-1] != 2:  # fold the linked right channel into its left below
+                yield 0 if lo == first else lo, 127 if hi == last else hi, v0, v1, z, sh
 
 
 def build(directory):
@@ -68,42 +81,56 @@ def build(directory):
                 (b"Acoustic Kit", "MuldjordKit", 0, 128)]
     for title, prefix, _, bank in programs:
         path, = directory.rglob(prefix + "*.sf2")
-        voices, data = source(path)
-        spans = []
-        # Thin melodic sampling to one root per half-octave.
-        probes = DRUM_KEYS.items() if bank else ((key,key) for key in range(30,103,6))
-        for key, upstream in probes:
-            row = next((r for r in voices if r[0] <= upstream <= r[1]), None)
-            if row:
-                spans.append((key, row))
-        if not spans:
-            raise ValueError(f"No playable zones: {path}")
+        voices, samples, data = source(path)
         inst.append((title, len(ibags)))
         cached = {}
-        for i, (key, (_, _, z, sh)) in enumerate(spans):
-            _, start, end, _, _, rate, orig, correction, _, _ = sh
-            root = 60 if bank else z.get(58, orig if orig <= 127 else key)
+        coverage = np.zeros((128, 128), dtype=int)
+        for low, high, v0, v1, z, sh in regions(voices, bank):
+            _, start, end, ls, le, rate, orig, correction, link, kind = sh
+            root = 60 if bank else z.get(58, orig if orig <= 127 else low)
+            loop = z.get(54, 0) == 1
             if (start, root) not in cached:
-                frames = data[start:min(end, start + 3*rate)].astype(float)
-                stride = max(1, round(rate/22050))
-                if stride > 1:
-                    x = np.arange(-24, 25)
-                    kernel = np.sinc(x/stride) * np.hamming(len(x))
-                    frames = np.convolve(frames, kernel/kernel.sum(), "same")[::stride]
-                fade = min(len(frames), max(1, round(.04*rate/stride)))
-                frames[-fade:] *= np.linspace(1, 0, fade)
+                count = end-start if loop else min(end-start, 5*rate)
+                frames = data[start:start+count].astype(float)
+                if kind in (2, 4):
+                    other = samples[link]
+                    assert other[2]-other[1] == end-start and other[5] == rate
+                    frames = (frames + data[other[1]:other[1]+count]) / 2
+                # Retain full bandwidth for cymbals. Decimate melodic PCM only,
+                # keeping both loop points on the same sample grid.
+                stride = 1 if bank else 2
+                if stride == 2:
+                    kernel = np.sinc(np.arange(-32, 33)/2) * np.hamming(65)
+                    frames = np.convolve(frames, kernel/kernel.sum(), "same")[::2]
+                    rate //= 2
+                    count = len(frames)
+                if not loop:
+                    fade = min(count, rate//20)
+                    frames[-fade:] *= np.linspace(1, 0, fade)
                 pos = len(pcm)//2
-                pcm.extend(np.clip(frames,-32768,32767).astype("<i2").tobytes())
+                pcm.extend(np.rint(frames).clip(-32768,32767).astype("<i2").tobytes())
                 cached[start,root] = len(headers)
-                headers.append((title, pos, pos+len(frames), pos, pos, round(rate/stride), root, correction, 0, 1))
+                headers.append((title, pos, pos+count, pos+(ls-start)//stride if loop else pos+8,
+                                pos+(le-start)//stride if loop else pos+count-8, rate, root, correction, 0, 1))
                 pcm.extend(bytes(92))
-            low = key if bank else (0 if not i else (spans[i-1][0]+key)//2+1)
-            high = key if bank else (127 if i+1 == len(spans) else (spans[i+1][0]+key)//2)
+            coverage[low:high+1, v0:v1+1] += 1
             ibags.append((len(igens),0))
+            igens.extend([(43,low+256*high),(44,v0+256*v1)])
             if bank:
                 igens.append((56,0))
-            igens.extend([(43,low+256*high),(53,cached[start,root])])
-        print(title.decode(), len(cached), "samples,", len(spans), "zones")
+            if loop:
+                igens.append((54,1))
+            igens.append((53,cached[start,root]))
+        assert np.all(coverage[list(DRUM_KEYS) if bank else slice(None), 1:] == 1), prefix
+        print(title.decode(), len(cached), "samples")
+    # OaF's GM 75 clave is absent from MuldjordKit. Short wooden resonator.
+    t = np.arange(8820) / 44100
+    wave = np.exp(-42*t)*(np.sin(2*np.pi*2480*t)+.32*np.sin(2*np.pi*3740*t))
+    pos = len(pcm)//2
+    pcm.extend((wave*18000).astype("<i2").tobytes()+bytes(92))
+    ibags.append((len(igens),0))
+    igens.extend([(43,75*257),(53,len(headers))])
+    headers.append((b"Clave",pos,pos+len(t),pos+8,pos+len(t)-8,44100,75,0,0,1))
     def block(tag, fmt, rows):
         return chunk(tag, b"".join(struct.pack("<"+fmt,*r) for r in rows))
     ph = [(n,p,b,i,0,0,0) for i,(n,_,p,b) in enumerate(programs)]

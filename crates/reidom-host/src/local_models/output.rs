@@ -16,7 +16,11 @@ use midly::{
 use serde_json::{json, Value};
 use std::{fs, path::Path};
 
-pub fn publish(root: &Path, id: &str, model: &str, bpm: f64, notes: &[Note]) -> Result<Value> {
+use super::catalog::{Engine, Model};
+
+pub fn publish(root: &Path, id: &str, model: &Model, bpm: f64, notes: &[Note]) -> Result<Value> {
+    let drums = matches!(model.engine, Engine::OafDrums);
+    let channel: u8 = if drums { 10 } else { 1 };
     let mut midi = Smf::new(Header::new(
         Format::SingleTrack,
         Timing::Metrical(480.into()),
@@ -43,7 +47,7 @@ pub fn publish(root: &Path, id: &str, model: &str, bpm: f64, notes: &[Note]) -> 
         track.push(TrackEvent {
             delta: (time - pos).into(),
             kind: Midi {
-                channel: 0.into(),
+                channel: (channel - 1).into(),
                 message: if velocity == 0 {
                     NoteOff { key, vel: 0.into() }
                 } else {
@@ -63,9 +67,9 @@ pub fn publish(root: &Path, id: &str, model: &str, bpm: f64, notes: &[Note]) -> 
     midi.tracks.push(track);
     let dir = root.join("transcriptions").join(id);
     fs::create_dir_all(&dir)?;
-    let mid = dir.join("melody.mid");
+    let mid = dir.join(if drums { "drums.mid" } else { "melody.mid" });
     let data = dir.join("notes.json");
-    let export = json!({"model":model,"bpm":bpm,"notes":notes});
+    let export = json!({"model":model.id,"bpm":bpm,"channel":channel,"notes":notes});
     fs::write(&data, serde_json::to_vec(&export)?)?;
     midi.save(&mid)?;
     Ok(json!({"midi_path":mid,"notes_path":data,"note_count":notes.len(),"bpm":bpm}))

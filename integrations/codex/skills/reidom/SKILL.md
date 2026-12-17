@@ -7,12 +7,18 @@ description: Use Reidom to compose or edit music (编曲、音轨、音符), pro
 
 Respond in the user's language. Choose the target **before** checking any connection. File commands, CLI MCP and Desktop MCP are independent routes.
 
+**Project first, exports second.** Every music-making task (composition, arrangement, transcription, reconstruction or score preparation) requires an editable Reidom project, even if the user asks for a MIDI or PDF. Create a new .reidom file or library project for a new work; use the identified project for existing work. Write the music as tracks, clips and notes via CLI apply or MCP project_edit. Save and read back the result. An empty project alongside independently generated files does not count.
+
+Deliver the project path or library name, ID and revision first. Produce requested exports only from that verified project version. If the route lacks PDF export, provide the project and explain how to export its score from Desktop; do not substitute a standalone score or invent a command. For export-only requests on existing work, verify and use the requested revision unchanged. Read-only questions, setup and separation-only jobs are not requests to compose or edit.
+
 | User intent | Route |
 | --- | --- |
 | “把这个 .reidom 转成 WAV”, “Write a standalone song”, batch export, browser preview | **CLI**. Read [references/cli.md](references/cli.md). Start with the file or create one. Do not read app.json, call MCP or ask to open Desktop. |
 | Headless MCP, a CLI workspace, or persistent library editing without Desktop | **CLI MCP**. Use the headless section below. |
 | “改当前选中的主旋律”, Desktop library, live playback context, library project by name or ID | **Desktop MCP**. Verify the host and use the library workflow below. |
 | Import a sound bank, separate audio, transcribe stems | Check actual capabilities. Use the requested MCP host; prefer CLI MCP when Desktop is absent. For audio read [references/audio.md](references/audio.md) first, including standalone separation if available. MIDI **export** from a project is not transcription. |
+
+Treat automatic transcription as a draft. Unless the user requests raw output only, agents able to compare and edit must refine it against the original recording or corresponding audio stem before delivery, within the requested scope. Follow the [audio review steps](references/audio.md); disclose any unverified parts.
 
 If no destination was specified, prefer a standalone file for a new deliverable unless the conversation identifies the desktop library. Clarify ambiguous existing targets. A local file is not a live library project, even with the same name.
 
@@ -23,6 +29,8 @@ If no destination was specified, prefer a standalone file for a new deliverable 
 Use the trusted CLI package whose `--help` includes `mcp`. Old file-only releases cannot host it. No Desktop, app.json, Orbit service or separate Python installation is needed. Only when asked to connect, add a separate stdio server (e.g. `reidom-cli`): command = absolute path to `bin/reidom.exe`, args = `["mcp","--workspace","E:/Music/Reidom"]` with a user-chosen local directory. Preserve existing servers. Reload the client if necessary. Use one persistent server per workspace; close its client before switching binaries. Never point the workspace at Desktop data.
 
 Verify `reidom_status({})` on that server: require `connected: true`, `host: "cli"` and the intended `workspace`. Use its returned `library_index`, `project_schema` and `editing_guide` directly, not a Desktop manifest. Use the saved-project workflow below (no active selection). Keep calls on this same server. Check `list_sound_sources` before binding presets. Sound packs, installed models and Disband credentials are shared per Windows user, not isolated by workspace.
+
+For an explicit Desktop launch request (0.1.6+), use the trusted root Start-Reidom.cmd with one target: `--project-id ID` reopens a Desktop library entry; `--project "D:\Music\song.reidom"` imports a copy; `--midi "D:\Music\song.mid" --name "Title"` creates a work. Prefer an existing Desktop ID over reimporting a file. Do not use a CLI workspace ID as a Desktop ID. Verify the opened project before editing; launching alone is not confirmation.
 
 - Import only on request: `project_import({"path":"E:/Music/song.reidom"})` saves a copy; use the returned `id`. Inspect the index before any retry because a collision creates a new copy.
 - Export with `project_export({"project_id":"…","expected_revision":1,"format":"midi"})` using the actual saved revision. Formats: `reidom`, `midi`, `wav`. Report the new path under `exports/`. There is no automatic synchronization with Desktop or the input file.
@@ -47,7 +55,7 @@ When asked to import a local sound, call `import_sound_source` with its absolute
 
 ### Work on a composition in the selected library
 
-To create a new blank work when requested, call `project_create` with its `name`, a fresh UUID formatted as 32 lowercase hex characters, and optional `tempo` in BPM. It saves a 4/4 project without opening it. On retry reuse the same `request_id`; use the returned `project_id` for any subsequent edits.
+For a new work in the selected library, call `project_create` with its `name`, a fresh UUID formatted as 32 lowercase hex characters, and optional `tempo` in BPM. It saves a 4/4 project without opening it. On retry reuse the same `request_id`; use the returned `project_id` for any subsequent edits.
 
 1. On CLI use the returned index. On Desktop read `active_project_view` and, as needed, `library_index` from the setup manifest using file tools. Resolve the exact `project_id`; if the name is ambiguous, ask. When the Desktop ID is live, read its live view, including `revision`, `edit_epoch` and selection. Otherwise open the matching `archive_path` from the index, use `document.project` and its `revision`, and submit `edit_epoch: 0`. Saved tracks/clips/notes use `track_id` / `clip_id` / `note_id`; use those values as IDs in edit operations. Never edit the read files.
 2. Read `project_schema` and the relevant `editing_guide` sections. If the user says “this part,” resolve the exact clips, tracks, or bars before editing. In manual mode only read or discuss; never switch modes. The host may reject writes while recording.
@@ -56,6 +64,10 @@ To create a new blank work when requested, call `project_create` with its `name`
 4. On revision or edit-epoch conflict, locate the same target again and re-plan. If a receipt is missing, check the target and its edit history before retrying; do not assign a new request ID to repeat an unconfirmed write.
 
 Describe the actual change by section and instrument. Do not claim playback, audio quality, or export without evidence.
+
+## Sound selection
+
+For new acoustic parts prefer a high-quality sampled preset suited to the part's register, articulation and style. Check available sounds before binding. For portable projects prefer bundled samples: starter.piano, starter.guitar, starter.bass, starter.drums, or a matching orchestral/band patch from the schema. Use a better installed preset when appropriate and disclose external dependencies. Verify key coverage (especially drum mapping), velocity response and balance. Do not assume a larger bank sounds better, replace existing bindings unasked, download sounds without permission, or claim to have listened without audio access.
 
 ## Note performance
 

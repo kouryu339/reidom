@@ -2,7 +2,9 @@
 
 No Desktop, MCP, Orbit, account or API key is needed. Use the installed Windows root launcher, not a version-specific binary. In PowerShell, resolve `Get-Command reidom.cmd -CommandType Application`, or use the user's trusted installation path (e.g. an optional local `references/cli.json` field `launcher`). Check the path before running it. In a newly installed shell, PATH may be stale. If missing, request the launcher location or offer the CLI ZIP from [Releases](https://github.com/kouryu339/reidom/releases/latest). Install only when requested; verify SHA256SUMS.txt, extract the entire CLI ZIP to a fresh writable directory. Do not install Desktop to fix a missing CLI.
 
-## Select only the steps requested
+## Create or inspect the project first
+
+For new music, including transcription and score requests, create a .reidom file and apply the musical edits below. Keep the final verified .reidom as the primary deliverable. For an existing work, use the specified file.
 
 PowerShell examples below use `$cli` for the full trusted launcher path. Run in a writable working directory, quote paths, stop on nonzero exit, and choose fresh output names. Do not overwrite inputs or quietly create a demo to replace a missing project.
 
@@ -49,7 +51,7 @@ Verify target track, clip, note count, pitches and timing. For further edits cha
 
 ## Deliver files or a browser view
 
-Only run the requested commands; substitute the actual input and fresh destinations.
+Run requested exports against the last verified project file, using fresh destinations. Do not deliver MIDI or a PDF instead of the project. For PDF, open the saved project in Desktop and use score export; the file CLI has no PDF command.
 
 ```powershell
 & $cli midi phrase.reidom phrase.mid

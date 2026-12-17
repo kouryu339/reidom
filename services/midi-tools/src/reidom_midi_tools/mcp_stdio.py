@@ -153,7 +153,7 @@ class ReidomMcp:
                 "annotations":{"readOnlyHint":False, "openWorldHint":True, "idempotentHint":False},
             }, {
                 "name": LOCAL_MODELS,
-                "description":"List, explicitly download or transcribe offline. Choose game-medium for solo singing or basic-pitch for polyphonic instrument stems (piano, guitar, bass; not drums). Language applies to GAME only. Poll status with the returned id as job_id. Returns MIDI and JSON paths without editing a project. bpm sets MIDI grid only.",
+                "description":"List, explicitly download or transcribe offline. Use game-medium for solo singing, basic-pitch for pitched instrument stems, oaf-drums for isolated drums (GM channel 10, estimated velocities). Language applies to GAME only. Poll status with the returned id as job_id. Returns draft MIDI and JSON paths without editing a project. bpm sets MIDI grid only.",
                 "inputSchema":{"type":"object","additionalProperties":False,"required":["action"],"properties":{
                     "action":{"type":"string","enum":["list","download","transcribe","status"]},
                     "model":{"type":"string","description":"Model id from list"},

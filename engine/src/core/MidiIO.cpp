@@ -132,6 +132,10 @@ std::variant<ParsedMidi, MidiImportFailure> parseMidi(const juce::var& request, 
             }
         }
         clip.name = track.name;
+        if (!clip.notes.empty() && std::ranges::all_of(clip.notes, [](const auto& n) { return n.channel == 10; })) {
+            track.instrument = "starter.drums";
+            track.role = "drums";
+        }
         if (!clip.notes.empty() || !track.midiEvents.getArray()->isEmpty()) {
             imported.tracks.push_back(std::move(track));
             if (imported.tracks.size() > kMaxRealtimeTracks)

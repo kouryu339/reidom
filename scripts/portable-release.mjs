@@ -41,22 +41,31 @@ if (action === "keygen") {
       assert(!lstatSync(file).isSymbolicLink(), "Unexpected link in distribution");
       return true;
     }});
+    cpSync(join(repo,"engine/assets/starter/ASSETS.md"),
+      join(temp,root,"versions",version,"licenses/ASSETS.md"));
     if (desktop) {
       const folder = join(temp,root,"versions",version);
       // Keep the staged, pinned bootstrap for explicit installation and DLL verification only.
-      cpSync(join(folder,launcher),join(folder,"Install-Orbit.cmd"),{errorOnExist:true,force:false});
+      const bootstrap = readFileSync(join(folder,launcher),"utf8").replace(
+        /start "" "reidom-console\.exe"\r?\npopd/i,
+        'popd\r\nstart "" "%~dp0reidom-console.exe" %*'
+      );
+      writeFileSync(join(folder,"Install-Orbit.cmd"),bootstrap,{flag:"wx"});
       writeFileSync(join(folder,launcher),[
         "@echo off",
         'if /i "%~1"=="--install-orbit" goto orbit',
         'if exist "%~dp0orbit\\agent_runtime.dll" goto orbit',
-        'start "" /D "%~dp0." "%~dp0reidom-console.exe"',
+        'start "" "%~dp0reidom-console.exe" %*',
         "exit /b %errorlevel%",
         ":orbit",
-        '"%~dp0Install-Orbit.cmd"',
+        '"%~dp0Install-Orbit.cmd" %*',
         ""
       ].join("\r\n"));
       writeFileSync(join(folder,"README.txt"),[
         "Reidom Studio | Windows x64 | Requires WebView2",
+        'Start-Reidom.cmd "D:\\Music\\song.mid" --name "My song"',
+        'Start-Reidom.cmd "D:\\Music\\song.reidom" (imports a library copy)',
+        'Start-Reidom.cmd --project-id ID (opens an existing library project)',
         "Extract the whole ZIP. Run Start-Reidom.cmd from the top folder.",
         "Editing, playback and external MCP agents do not need Orbit.",
         "Optional built-in assistant: close Reidom and run Start-Reidom.cmd --install-orbit.",

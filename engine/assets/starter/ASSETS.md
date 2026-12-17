@@ -1,13 +1,15 @@
-# Reidom Starter v1
+# Reidom Starter v2
 
 This offline SoundFont is a compact derivative, not the original FreePats banks.
-Reidom selects one velocity layer and mono samples, thins melodic root keys,
-low-pass filters and downsamples, trims tails to three seconds, and maps the
-acoustic kit to common General MIDI percussion keys. No VST is required.
+Reidom folds stereo pairs to mono, retains the melodic key maps (extending
+the edge zones), both piano dynamics and piano sustain loops. Melodic samples
+are low-pass filtered to 22.05 kHz, with non-looping tails capped at five seconds.
+MuldjordKit is mapped to GM percussion keys at 44.1 kHz using four velocity
+ranges, sharing samples where the source does. GM 75 is a synthesized clave.
 
 | Instrument | Upstream recordings and bank | License |
 |---|---|---|
-| Upright Piano KW (small, 2019-07-03) | [Gonzalo and Roberto / FreePats](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html) | CC0 1.0 |
+| Upright Piano KW (full, 2022-02-21) | [Gonzalo and Roberto / FreePats](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html) | CC0 1.0 |
 | Spanish classical guitar (2019-06-18) | [Roberto / FreePats](https://freepats.zenvoid.org/Guitar/acoustic-guitar.html) | CC0 1.0 |
 | FingerBassYR (2019-09-30) | [Andrea Biasior / FreePats](https://freepats.zenvoid.org/ElectricGuitar/clean-electric-bass.html) | CC0 1.0 |
 | MuldjordKit (2020-10-18) | [Lars Muldjord, SF2 adaptation by Roberto / FreePats](https://freepats.zenvoid.org/Percussion/acoustic-drum-kit.html) | CC BY 4.0 |
@@ -16,7 +18,7 @@ acoustic kit to common General MIDI percussion keys. No VST is required.
 The Apache license on the application does not replace these asset terms.
 Rebuild with `python scripts/build-starter-bank.py EXTRACTED_SOURCE_DIR engine/assets/starter/starter.sf2`.
 
-SHA-256: `4141a57b8c97e7717da845e0f3d0d6c8cb4b25852b0cbd8cd7adaf8708dc9c45`.
+SHA-256: `7d44d9950f158a322319f7155b58bb83b245a57530d131d72c61efd1efef0061`.
 
 ## Reidom Orchestra
 

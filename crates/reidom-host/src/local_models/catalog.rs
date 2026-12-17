@@ -16,9 +16,11 @@ pub struct Model {
 pub enum Engine {
     Game,
     BasicPitch,
+    OafDrums,
 }
 const VERSION: &str = "1.0.3";
-pub static MODELS: [Model; 4] = [
+const DRUM_REV: &str = "771fd5529062b9f6f0b58f01cc4b9819db046f4a";
+pub static MODELS: [Model; 5] = [
     Model {
         id: "game-small",
         engine: Engine::Game,
@@ -43,6 +45,12 @@ pub static MODELS: [Model; 4] = [
         size: 230444,
         sha: "2c3c1d144bfa61ad236e92e169c13535c880469a12a047d4e73451f2c059a0ec",
     },
+    Model {
+        id: "oaf-drums",
+        engine: Engine::OafDrums,
+        size: 5966247,
+        sha: "23d4b05ce7e9715bdb4396823d68bc886e8a958fa9f6266c0f7132b78098b521",
+    },
 ];
 const FILES: [&str; 5] = [
     "config.json",
@@ -56,6 +64,7 @@ impl Model {
         match self.engine {
             Engine::Game => VERSION,
             Engine::BasicPitch => "0.4.0",
+            Engine::OafDrums => "569400",
         }
     }
     pub fn folder(&self, root: &Path) -> PathBuf {
@@ -66,6 +75,7 @@ impl Model {
         let files: &[&str] = match self.engine {
             Engine::Game => &FILES,
             Engine::BasicPitch => &["nmp.onnx"],
+            Engine::OafDrums => &["oaf_drums.onnx"],
         };
         fs::read_to_string(dir.join("installed")).is_ok_and(|v| v == self.sha)
             && files.iter().all(|f| {
@@ -124,6 +134,7 @@ impl Model {
         let url = match self.engine {
             Engine::Game=> format!("https://github.com/openvpi/GAME/releases/download/v{VERSION}/{package}.zip"),
             Engine::BasicPitch=>format!("https://raw.githubusercontent.com/spotify/basic-pitch/v{}/basic_pitch/saved_models/icassp_2022/nmp.onnx", self.version()),
+            Engine::OafDrums=>format!("https://huggingface.co/thebluescreen/oaf-drums-onnx/resolve/{DRUM_REV}/oaf_drums.onnx"),
         };
         let mut response = reqwest::blocking::Client::builder()
             .https_only(true)
@@ -157,6 +168,7 @@ impl Model {
         );
         match self.engine {
             Engine::BasicPitch => fs::rename(&path, stage.join("nmp.onnx"))?,
+            Engine::OafDrums => fs::rename(&path, stage.join("oaf_drums.onnx"))?,
             Engine::Game => Self::unpack_game(stage, &path, &package)?,
         }
         fs::write(stage.join("installed"), self.sha)?;

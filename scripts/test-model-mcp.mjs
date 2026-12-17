@@ -5,7 +5,9 @@ import { createInterface } from "node:readline";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
-const {mcp}=JSON.parse(await readFile(join(process.env.APPDATA,"ai.reidom.console/integrations/agent-setup.json"),"utf8"));
+const mcp=process.argv[4]
+  ? {command:process.argv[4],args:["mcp","--workspace",process.argv[5]]}
+  : JSON.parse(await readFile(join(process.env.APPDATA,"ai.reidom.console/integrations/agent-setup.json"),"utf8")).mcp;
 const child=spawn(mcp.command,mcp.args,{windowsHide:true,stdio:["pipe","pipe","inherit"]});
 const lines=createInterface({input:child.stdout})[Symbol.asyncIterator]();
 let id=0;
@@ -46,6 +48,12 @@ try {
   const data=JSON.parse(await readFile(job.result.notes_path,"utf8"));
   assert.equal(data.notes.length,job.result.note_count);
   assert.equal(data.model,model);
+  if(model==="oaf-drums"){
+    assert.equal(data.channel,10);
+    assert.ok(data.notes.length>0);
+    assert.ok(data.notes.every(n=>[36,38,48,42,51,53,49,75].includes(n.pitch)&&n.velocity>0&&n.velocity<=127&&n.end_seconds>n.start_seconds));
+    console.log("Kit keys", [...new Set(data.notes.map(n=>n.pitch))]);
+  }
   if(model==="basic-pitch")assert.ok(data.notes.every(n=>n.velocity>0&&n.velocity<=127&&n.end_seconds>n.start_seconds));
   assert.equal((await readFile(job.result.midi_path)).subarray(0,4).toString(),"MThd");
   console.log("PASS",job.result);

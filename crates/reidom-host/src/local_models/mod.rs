@@ -2,6 +2,7 @@ mod audio;
 mod basic_pitch;
 mod bridge;
 mod catalog;
+mod drums;
 mod game;
 mod output;
 #[cfg(test)]
@@ -88,7 +89,15 @@ impl Models {
     pub fn dispatch(&self, r: Request) -> Result<Value> {
         let mut d = self.data.lock().unwrap();
         if r.action == "list" {
-            let models=MODELS.iter().map(|m|json!({"id":m.id,"bytes":m.size,"version":m.version(),"ready":m.ready(&d.root),"polyphonic":matches!(m.engine,Engine::BasicPitch)})).collect::<Vec<_>>();
+            let models = MODELS.iter().map(|m| json!({
+                "id":m.id, "bytes":m.size, "version":m.version(), "ready":m.ready(&d.root),
+                "polyphonic": !matches!(m.engine, Engine::Game),
+                "source": match m.engine {
+                    Engine::Game => "vocals",
+                    Engine::BasicPitch => "instrument",
+                    Engine::OafDrums => "drums",
+                }
+            })).collect::<Vec<_>>();
             return Ok(json!({"directory":d.root,"models":models,"job":d.jobs.last()}));
         }
         if r.action == "status" {
@@ -152,6 +161,11 @@ impl Models {
                     let file = r.path.unwrap();
                     let folder = model.folder(&root);
                     let notes = match model.engine {
+                        Engine::OafDrums => drums::transcribe(
+                            &folder,
+                            &audio::decode(&file, audio::RATE)?,
+                            progress,
+                        )?,
                         Engine::Game => game::transcribe(
                             &folder,
                             &audio::decode(&file, audio::RATE)?,
@@ -164,7 +178,7 @@ impl Models {
                             progress,
                         )?,
                     };
-                    output::publish(&root, &id, model.id, bpm, &notes)
+                    output::publish(&root, &id, model, bpm, &notes)
                 })
                 .unwrap_or_else(|_| Err(anyhow::anyhow!("Model worker failed")));
                 let mut state = data.lock().unwrap();

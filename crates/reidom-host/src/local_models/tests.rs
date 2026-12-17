@@ -74,7 +74,8 @@ fn midi_preserves_chord_and_retrigger() {
             velocity: Some(90),
         },
     );
-    let v = output::publish(&root, "test", "basic-pitch", 120., &notes).unwrap();
+    let model = MODELS.iter().find(|m| m.id == "basic-pitch").unwrap();
+    let v = output::publish(&root, "test", model, 120., &notes).unwrap();
     let bytes = fs::read(v["midi_path"].as_str().unwrap()).unwrap();
     fs::remove_dir_all(root).unwrap();
     let midi = midly::Smf::parse(&bytes).unwrap();

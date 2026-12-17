@@ -2,7 +2,7 @@
 
 **A MIDI workstation you can play by hand or drive with a coding agent over MCP.**
 
-[简体中文](README.zh-CN.md) · [Windows downloads](https://github.com/kouryu339/reidom/releases/tag/v0.1.5) · [CLI & JavaScript](docs/cli-studio.md) · [Connect an agent](docs/dual-agent-integration.md)
+[简体中文](README.zh-CN.md) · [Windows downloads](https://github.com/kouryu339/reidom/releases/tag/v0.1.6) · [CLI & JavaScript](docs/cli-studio.md) · [Connect an agent](docs/dual-agent-integration.md)
 
 > **AI agents: [start here](#agent-setup)** · [Read the Reidom Skill](integrations/codex/skills/reidom/SKILL.md)
 >
@@ -19,12 +19,12 @@ Listen for the guitar entering in bar 5. In bar 7 the bass jumps up an octave an
 
 ## Get started
 
-[Windows x64 · v0.1.5](https://github.com/kouryu339/reidom/releases/tag/v0.1.5) — extract the entire ZIP before running. Updates use Ed25519 signatures, not Windows Authenticode. Install this release manually once, then use the root launcher. [Update guide](docs/portable-updates.md).
+[Windows x64 · v0.1.6](https://github.com/kouryu339/reidom/releases/tag/v0.1.6) — extract the entire ZIP before running. Updates use Ed25519 signatures, not Windows Authenticode. Install this release manually once, then use the root launcher. [Update guide](docs/portable-updates.md).
 
 | Edition | Choose it for | Start here |
 | --- | --- | --- |
-| [Desktop](https://github.com/kouryu339/reidom/releases/download/v0.1.5/Reidom-Desktop-0.1.5-windows-x64.zip) | A full workstation with a project library, built-in assistant and local MCP server | Run `Start-Reidom.cmd`. Requires WebView2. For the optional assistant, run `Start-Reidom.cmd --install-orbit`. |
-| [CLI + Studio JS](https://github.com/kouryu339/reidom/releases/download/v0.1.5/Reidom-CLI-0.1.5-windows-x64.zip) | Standalone MCP, file editing, offline rendering and the browser editor | Open PowerShell in the extracted folder. No Tauri window or Orbit service required. |
+| [Desktop](https://github.com/kouryu339/reidom/releases/download/v0.1.6/Reidom-Desktop-0.1.6-windows-x64.zip) | A full workstation with a project library, built-in assistant and local MCP server | Run `Start-Reidom.cmd`. Requires WebView2. For the optional assistant, run `Start-Reidom.cmd --install-orbit`. |
+| [CLI + Studio JS](https://github.com/kouryu339/reidom/releases/download/v0.1.6/Reidom-CLI-0.1.6-windows-x64.zip) | Standalone MCP, file editing, offline rendering and the browser editor | Open PowerShell in the extracted folder. No Tauri window or Orbit service required. |
 
 To open the project pictured above, save the [raw project](examples/signal-bloom.reidom?raw=true) as `signal-bloom.reidom` in the extracted CLI folder. Run:
 
@@ -33,6 +33,16 @@ To open the project pictured above, save the [raw project](examples/signal-bloom
 ```
 
 Open the printed local URL in your browser. Keep it private: it contains a session token. **Changes are saved to that file.** Omit `--write` to explore a read-only copy in memory. Press Ctrl+C to stop the server. Playback uses the host computer's audio device.
+
+### Open a project at desktop startup (v0.1.6+)
+
+```bat
+Start-Reidom.cmd --midi "D:\Music\demo.mid" --name "Demo 01"
+Start-Reidom.cmd --project "D:\Music\demo.reidom"
+Start-Reidom.cmd --project-id "PROJECT_ID"
+```
+
+MIDI starts a new work (defaults to the filename without extension). A .reidom file imports a library copy; its source stays untouched. Use the library ID to reopen an existing work instead. You can also pass a single .mid, .midi or .reidom path without a flag.
 
 ## Try one edit
 
@@ -53,7 +63,7 @@ Switch to **Score** to see the same passage in notation. Choose the full ensembl
 The following steps are for **Desktop connection requests only**. Reading this README does not authorize installations or edits.
 
 1. **Check first.** If the client already offers `reidom_status`, call it with `{}`. If it returns `connected: true` and the local Skill is available, read that Skill and skip installation. If Desktop is installed but closed, start it instead of reinstalling.
-2. **Install Desktop if missing.** On Windows x64, download the [Desktop ZIP](https://github.com/kouryu339/reidom/releases/download/v0.1.5/Reidom-Desktop-0.1.5-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/kouryu339/reidom/releases/download/v0.1.5/SHA256SUMS.txt) from the same release. Compare `Get-FileHash -Algorithm SHA256` with the Desktop entry. Stop on a mismatch. Extract the whole ZIP into a new, permanent, writable folder and run `Start-Reidom.cmd`. The desktop app requires WebView2; Orbit Runtime is optional. Keep Desktop running. No API key is needed for MCP.
+2. **Install Desktop if missing.** On Windows x64, download the [Desktop ZIP](https://github.com/kouryu339/reidom/releases/download/v0.1.6/Reidom-Desktop-0.1.6-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/kouryu339/reidom/releases/download/v0.1.6/SHA256SUMS.txt) from the same release. Compare `Get-FileHash -Algorithm SHA256` with the Desktop entry. Stop on a mismatch. Extract the whole ZIP into a new, permanent, writable folder and run `Start-Reidom.cmd`. The desktop app requires WebView2; Orbit Runtime is optional. Keep Desktop running. No API key is needed for MCP.
 3. **Install the dual-route Skill.** Copy the entire [Skill directory](integrations/codex/skills/reidom), including references. Add `references/app.json` from `%APPDATA%\ai.reidom.console\integrations\skills\reidom`. If missing, ask for the Desktop **Connect agent** prompt. Preserve local customizations. Older Desktop builds export MCP-only instructions; take just the locator from those builds.
 4. **Register MCP.** Follow `references/app.json` → `setup_path` → `agent-setup.json`. Use the manifest's exact `mcp.command` and `mcp.args` for the `reidom` stdio server. Preserve other entries. If an existing registration points elsewhere, confirm before replacing it. The adapter reads the private connection file; never open it, copy tokens or request credentials.
 5. **Verify in the client.** Load the `reidom` Skill and call `reidom_status` with `{}`. Report success only for `connected: true`. If tools are missing, report **registered, not verified** and ask the user to reload the client or start a new session. If the host is unavailable, reopen Desktop and retry. Do not create a test project.
@@ -91,7 +101,7 @@ In the opening of Jay Chou’s *Sea of Flowers* (花海), the lead holds an E5. 
 This example used an existing Disband stem (`instrumental.other`) and ran Basic Pitch ONNX locally. The top track preserves all 40 detected events. The lower track is one interpretation of the lead in 20 notes, not an accuracy score.
 
 1. **Separate the recording.** Already have stems? Skip this step. Otherwise, configure Disband in Desktop settings. Ask the agent to estimate the cost with `disband_separate`. Approve the upload and credit cost before submitting, then download the FLAC stems.
-2. **Transcribe locally.** Under **Settings → Local models**, download [GAME for solo vocals or Basic Pitch for pitched instruments](docs/local-models.md). Choose a stem, set the BPM for the grid, then import the resulting MIDI into the project.
+2. **Transcribe locally.** Under **Settings → Local models**, download [GAME for solo vocals, Basic Pitch for pitched instruments, or OaF Drums for isolated drums](docs/local-models.md). Choose a stem, set the BPM for the grid, then import the resulting MIDI into the project.
 3. **Refine with an agent.** Keep the first pass muted and compare the edit with the source by ear. For example:
 
    > Work on a copy of bars 1–4. Flag likely octave overtones and repeated notes that might be one sustained tone. Preserve pickups and intentional re-attacks. Show me the proposed changes before applying them.

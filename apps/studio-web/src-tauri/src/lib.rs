@@ -4,6 +4,7 @@ use tauri::Manager;
 
 mod app_paths;
 mod restart;
+mod launch;
 mod local_models;
 mod conversation_store;
 mod commands;
@@ -76,6 +77,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            launch::take_launch_target,
             open_practice_room,
             commands::updates::check_update,
             commands::updates::portable_status,
