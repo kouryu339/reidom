@@ -252,6 +252,34 @@ bool ReidomEngine::selfTest() {
         return false;
     if (!boolProperty(handle(object({{"method", "history.undo"}})), "ok"))
         return false;
+    const auto initialClips = project_.clips.size();
+    const auto recordOn = [&](const char* key, const juce::String& id, bool silent = false) {
+        auto payload = object({{"record_track_id",id},{"playing",true},{"recording",true}});
+        if (silent) payload.getDynamicObject()->setProperty("monitor_input",false);
+        return boolProperty(applyTestCommand(key, "transport.set_state",
+            payload), "ok");
+    };
+    if (project_.tracks.size()<2 || !recordOn("empty-start",trackId) ||
+        !boolProperty(applyTestCommand("empty-stop","transport.panic",object({})),"ok") ||
+        project_.clips.size()!=initialClips || !recordOn("overdub-start",trackId,true)) return false;
+    playheadBeats_.store(2.0);
+    handleIncomingMidiMessage(nullptr,juce::MidiMessage::noteOn(1,66,static_cast<juce::uint8>(95)));
+    if (!liveMidiNotes_.load()->empty()) return false;
+    playheadBeats_.store(2.5);
+    if (!boolProperty(applyTestCommand("seek-take","transport.set_state",object({{"position_beats",500.0}})),"ok") ||
+        !recording_.load() || recordOn("bad-target","missing")) return false;
+    const auto secondTrack = project_.tracks[1].id;
+    if (!recordOn("switch-take",secondTrack)) return false;
+    handleIncomingMidiMessage(nullptr,juce::MidiMessage::noteOn(1,67,static_cast<juce::uint8>(95)));
+    if (liveMidiNotes_.load()->size()!=1 || liveMidiNotes_.load()->front().trackId!=secondTrack) return false;
+    playheadBeats_.store(501.0);
+    if (!boolProperty(applyTestCommand("stop-take","transport.panic",object({})),"ok") ||
+        !liveMidiNotes_.load()->empty() || project_.clips.size()!=initialClips+1 || project_.clips.back().trackId!=secondTrack ||
+        project_.clips.back().notes.size()!=1 || project_.clips.back().notes.front().start!=500.0 ||
+        project_.clips.front().notes.size()!=notesBeforeRecording+1 ||
+        project_.clips.front().notes.back().duration!=0.5 ||
+        !boolProperty(handle(object({{"method","history.undo"}})),"ok") ||
+        project_.clips.size()!=initialClips || project_.clips.front().notes.size()!=notesBeforeRecording) return false;
     const auto clipId = project_.clips.front().id;
     if (!boolProperty(applyTestCommand("self-test-clip-rename", "clips.rename",
             object({{"clip_ids", array({clipId})}, {"name", "Renamed Clip"}})), "ok") ||

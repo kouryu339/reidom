@@ -1,19 +1,29 @@
+import { t } from "../../shared/i18n.js";
+
 export function createTrackVst3({ getTarget, choose, apply, canEdit, instrument = false }) {
   const root=document.createElement("section");
-  root.className=instrument ? "vst3-instrument-source" : "mix-effects mix-vst3";
+  root.className=instrument ? "mix-plugin vst3-instrument-source" : "mix-plugin mix-vst3";
   const nameOfKind = instrument ? "乐器" : "效果器";
   const field = instrument ? "vst3_instrument" : "vst3";
   root.innerHTML=`<h3>${instrument ? "VST3 乐器音源" : "VST3 效果"}</h3><p data-name></p><div class="vst3-source-row">
-    <button type="button" data-vst="attach">添加${nameOfKind}…</button>
     <button type="button" data-vst="open" hidden>打开插件</button>
-    <button type="button" data-vst="save" hidden>保存插件设置</button>
     <button type="button" data-vst="bypass" hidden>旁路</button>
+    </div><details class="mix-plugin-options"><summary>${t("mixManage")}</summary>
+    <div class="mix-plugin-actions">
+    <button type="button" data-vst="attach">添加${nameOfKind}…</button>
+    <button type="button" data-vst="save" hidden>保存插件设置</button>
     <button type="button" data-vst="remove" hidden>移除</button>
-    </div><p role="status" hidden></p>`;
+    </div></details><p role="status" hidden></p>`;
   const element=selector=>root.querySelector(selector), name=element("[data-name]"), msg=element("[role=status]");
   let busy=false;
+  const options=element("details"), actions=element(".mix-plugin-actions"), attach=element('[data-vst="attach"]');
   function sync(track) {
     const slot=track?.[field];
+    if (!slot || !slot.active) {
+      if (attach.parentElement===actions) options.before(attach);
+    } else if (attach.parentElement!==actions) actions.prepend(attach);
+    options.hidden=!slot;
+    if (!slot) options.open=false;
     root.hidden=!choose;
     name.hidden=!slot;
     name.textContent=slot ? slot.name+(slot.active ? slot.dropouts && !slot.bypass ? (instrument ? " · 曾丢失音频块" : " · 曾回退干声") : "" : " · 未连接") : "";
@@ -99,6 +109,11 @@ export function openChooser({choose, pinned, commit, instrument, fromPractice = 
     try { await commit(session,select.value,select.selectedOptions[0].text); dialog.close(); }
     catch(error) { busy=false; sync(error.message || String(error)); }
   };
-  dialog.addEventListener("close",()=>{dialog.remove();if(focus?.isConnected)focus.focus();},{once:true});
+  dialog.addEventListener("close",()=>{
+    dialog.remove();
+    if (!focus?.isConnected) return;
+    const folded=focus.closest("details:not([open])");
+    (folded?.querySelector("summary") ?? focus).focus();
+  },{once:true});
   document.body.append(dialog); dialog.showModal(); control("[data-file]").focus();
 }

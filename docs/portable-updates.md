@@ -12,6 +12,8 @@ node scripts/portable-release.mjs keygen E:\Private\reidom.pem
 
 ## Each release
 
+Desktop staging uses the original Orbit-verifying bootstrap as its input. Packaging preserves it as `Install-Orbit.cmd`. Check that the root `Start-Reidom.cmd` launches offline without a DLL, then close the app and run `Start-Reidom.cmd --install-orbit` for the optional built-in assistant. Existing DLLs are still verified at startup. Previously published 0.1.3 launchers still bootstrap automatically.
+
 1. Match the desktop Tauri and CLI Cargo versions to the stable tag (e.g. 0.2.0). Set the public key **before** building both apps. Build the binaries and stage both clean flat distributions including their original launch scripts and all dependencies. Never package a used installation or put secrets in staging.
 2. Create the output directory separately. Run from the repository root:
 

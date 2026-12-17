@@ -5,12 +5,13 @@ import { drumStepPage, drumStepCommand } from "../apps/studio-web/src/features/p
 import { updateTrackFades } from "../apps/studio-web/src/features/arrangement/track-fades.js";
 import { recentEdits } from "../apps/studio-web/src/features/workspace/editor-reference.js";
 
-const project = { tracks:[{arm:false}], transport:{playing:false,recording:false} };
-assert.throws(()=>transportIntent("recording",project),/录音预备/);
-assert.deepEqual(transportIntent("recording",{...project,tracks:[{arm:true}]}),
-  ["transport.set_state",{recording:true,playing:true}]);
-const recording = {...project,transport:{playing:true,recording:true}};
-assert.deepEqual(transportIntent("recording",recording),["transport.set_state",{recording:false,playing:false}]);
+const project = { tracks:[{track_id:"a"},{track_id:"b"}], transport:{playing:false,recording:false} };
+assert.throws(()=>transportIntent("recording",project),/录制轨道/);
+assert.deepEqual(transportIntent("recording",project,"a"),
+  ["transport.set_state",{recording:true,playing:true,record_track_id:"a"}]);
+const recording = {...project,transport:{playing:true,recording:true,record_track_id:"a"}};
+assert.deepEqual(transportIntent("recording",recording,"b"),["transport.set_state",{recording:true,playing:true,record_track_id:"b"}]);
+assert.deepEqual(transportIntent("recording",recording,"a"),["transport.set_state",{recording:false,playing:false}]);
 assert.deepEqual(transportIntent("rewind",recording),
   ["transport.set_state",{position:"001.1.1",playing:false,recording:false}]);
 assert.deepEqual(transportIntent("panic",recording),["transport.panic",{}]);

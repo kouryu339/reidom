@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include "SongStructure.h"
+#include "SplitNotes.h"
 #include "ProjectTiming.h"
 #include <cmath>
 #include <limits>
@@ -186,14 +187,17 @@ juce::var ReidomEngine::decodeProject(const juce::var& value, ProjectState& load
                     const auto id = identity(note,"note_id","note");
                     if (id.trim().isEmpty() || !noteIds.insert(id).second)
                         return error("invalid_note_id","Note IDs must be valid and unique");
+                    const auto splitId = stringProperty(note,"split_id");
+                    if (splitId.length()>80) return error("invalid_note","Invalid split id");
                     clip.notes.push_back({
                         id,
                         std::clamp(intProperty(note, "pitch", 60), 0, 127),
                         std::max(0.0, doubleProperty(note, "start_beats")),
-                        std::max(0.03125, doubleProperty(note, "duration_beats", 1.0)),
+                        std::max(splitId.isEmpty()?kMinimumNoteBeats:kSplitTolerance, doubleProperty(note, "duration_beats", 1.0)),
                         std::clamp(intProperty(note, "velocity", 90), 1, 127),
                         std::clamp(intProperty(note,"channel",1),1,16),
                     });
+                    clip.notes.back().splitId = splitId;
                     if (auto failure = audio::readPerformance(property(note,"performance"),clip.notes.back().performance))
                         return error("invalid_performance",*failure);
                 }
@@ -342,11 +346,11 @@ juce::var ReidomEngine::clipVar(const Clip& clip) const {
 
 juce::var ReidomEngine::noteVar(const Note& note, const juce::String& trackId,
                          const juce::String& clipId) {
-    return audio::withPerformance(object({
+    return noteAttributes(object({
         {"note_id", note.id}, {"track_id", trackId}, {"clip_id", clipId},
         {"pitch", note.pitch}, {"start_beats", note.start},
         {"duration_beats", note.duration}, {"velocity", note.velocity}, {"channel",note.channel},
-    }),note.performance);
+    }),note);
 }
 
 juce::var ReidomEngine::transportVar() const {
@@ -358,6 +362,7 @@ juce::var ReidomEngine::transportVar() const {
         {"loop_end_beats", project_.transport.loopEndBeat},
         {"metronome", project_.transport.metronome}, {"sync", project_.transport.sync},
         {"playing", playing_.load()}, {"recording", recording_.load()},
+        {"record_track_id", recordingTarget_ ? recordingTarget_->trackId : juce::String{}},
         {"dropped_midi_notes", static_cast<juce::int64>(droppedMidiNotes_.load())},
     });
 }

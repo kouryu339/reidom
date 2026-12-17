@@ -4,7 +4,9 @@ import { createMusicAudition } from "./music-audition.js";
 import { openMusicDraft } from "./music-draft-dialog.js";
 import { chooseMusicReference, reviewMusicReference } from "./music-reference-dialog.js";
 
-export function createMusicInput({ conversation, getProject, getPlayhead, getRange, reveal, report }) {
+import { t } from "../../shared/i18n.js";
+
+export function createMusicInput({ conversation, getProject, getPlayhead, getRange, reveal, report, canAttach = () => true }) {
   const audition = createMusicAudition();
   const chips = document.createElement("div");
   chips.className = "music-chips";
@@ -24,7 +26,10 @@ export function createMusicInput({ conversation, getProject, getPlayhead, getRan
     conversation.draft = [text.trimEnd(), message].filter(Boolean).join("\n\n");
     promptRanges.set(key, message);
   }
-  const practice = createPracticeLauncher({ getProject, getPlayhead, getRange, report, attach(material) { store(material); focusComposer(); } });
+  const practice = createPracticeLauncher({ getProject, getPlayhead, getRange, report, attach(material) {
+    if (!canAttach()) throw Error(t("withoutOrbitAttach"));
+    store(material); focusComposer();
+  } });
   function stateSync(project) {
     const previous = currentProjectId;
     currentProjectId = project.project_id;
@@ -87,6 +92,7 @@ export function createMusicInput({ conversation, getProject, getPlayhead, getRan
     focusComposer();
   }
   function reference(target, options = {}) {
+    if (!canAttach()) return reveal();
     const project = getProject();
     if (options.choose) {
       opened = chooseMusicReference({ project, target, trigger: options.trigger, apply(selection) {

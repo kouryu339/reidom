@@ -67,6 +67,7 @@ class Element {
   addEventListener(type, callback) { this[type] = callback; }
   querySelector(selector) { return this.children.find(child => "." + child.className === selector); }
   setAttribute(name, value) { this.attributes.set(name, value); }
+  getAttribute(name) { return this.attributes.get(name); }
   removeAttribute(name) { this.attributes.delete(name); }
 }
 globalThis.document = { createElement: () => new Element() };
@@ -78,20 +79,19 @@ const options = {
 };
 const header = createTrackHeader(options);
 const [identity, controls, meter] = header.children;
-const [mute, solo, sound, more] = controls.children;
+const [record,mute, solo, sound] = controls.children;
 assert.equal(mute.attributes.get("aria-pressed"),"true");
-assert.equal(more.dataset.attention,"record");
+assert.equal(record.attributes.get("aria-pressed"),"false");
 assert.equal(meter.dataset.trackMeter,"a");
 header.children[0].onclick();
-mute.onclick(); solo.onclick(); sound.onclick();
+record.onclick(); mute.onclick(); solo.onclick(); sound.onclick();
 identity.keydown({ key:"F10", shiftKey:true });
-more.onclick({});
-assert.deepEqual(calls,["select","mute","solo","sound","track-identity","track-more"]);
+assert.deepEqual(calls,["select","record","mute","solo","sound","track-identity"]);
 updateTrackHeader(header,{selected:true,active:true});
 assert.equal(identity.attributes.get("aria-pressed"),"true");
 assert.equal(identity.attributes.get("aria-current"),"true");
 const readonly = createTrackHeader({ ...options, manual:false });
-assert.deepEqual(readonly.children[1].children.map(control=>Boolean(control.hidden)),[true,true,false,true]);
+assert.deepEqual(readonly.children[1].children.map(control=>Boolean(control.hidden)),[true,true,true,false]);
 readonly.children[0].keydown({ key:"ContextMenu" });
-assert.deepEqual(calls.slice(6),["track-identity"],"keyboard users can open the read-only reference menu");
+assert.deepEqual(calls.slice(6),[],"read-only tracks have no edit menu");
 console.log("Workspace detail target, precision, stale edits, and track header checks passed.");

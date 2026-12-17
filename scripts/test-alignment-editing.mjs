@@ -79,9 +79,16 @@ const clipClipboard = createClipClipboard({
     return type !== "clips.delete" || !rejectCut;
   },
 });
-clipManual=false; await clipClipboard.run("copy"); assert.equal(clipClipboard.hasContent(),false);
+clipManual=false; await clipClipboard.run("cut"); assert.equal(clipClipboard.hasContent(),false);
 clipManual=true; await clipClipboard.run("cut"); assert.equal(clipClipboard.hasContent(),false);
-await clipClipboard.run("copy"); assert.equal(clipClipboard.hasContent(),true);
+const transfer = new Map();
+await clipClipboard.run("copy",{transfer:{setData:(key,value)=>transfer.set(key,value)}});
+assert.equal(clipClipboard.hasContent(),true);
+const midiText = transfer.get("text/plain");
+assert.match(midiText,/^Reidom MIDI v1 .*\n0\t1\t60\t74\t2\n1\t0.5\t62\t98\t2$/);
+assert.ok(clipClipboard.matches({getData:key=>transfer.get(key).replaceAll("\n","\r\n")}));
+assert.ok(!clipClipboard.matches({getData:key=>key==="text/plain" ? midiText : ""}));
+assert.ok(!clipClipboard.matches({getData:()=>"other text"}));
 const beforeCut = feedback.at(-1);
 rejectCut=false;
 let release;
@@ -94,6 +101,10 @@ release(); await cut;
 assert.match(feedback.at(-1),/工程已变化/);
 await clipClipboard.run("paste");
 assert.deepEqual(clipCommands.at(-1),["clips.paste",{clips:placed}]);
+clipManual=false;
+await clipClipboard.run("copy",{clipIds:["lead"],transfer:{setData:(key,value)=>transfer.set(key,value)}});
+assert.equal(transfer.get("text/plain"),midiText);
+assert.ok(clipClipboard.matches({getData:key=>transfer.get(key)}));
 
 const shortcut = (key, surface, flags = {}, manual = true) => resolveEditorShortcut({key,...flags},surface,manual);
 assert.deepEqual(shortcut("v","arrangement",{ctrlKey:true}),{action:"clipboard",surface:"arrangement",value:"paste"});

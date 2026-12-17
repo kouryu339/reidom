@@ -1,3 +1,20 @@
+import { phraseText } from "../../shared/note-transfer.js";
+
+const clipType = "application/x-reidom-clip-id";
+
+function clipText(group) {
+  const notes = [];
+  for (const clip of group) {
+    for (const note of clip.notes) {
+      const start = Math.max(note.start_beats, clip.start_beats);
+      const end = Math.min(note.start_beats + note.duration_beats, clip.start_beats + clip.duration_beats);
+      if (end > start) notes.push({...note, offset_beats:start, duration_beats:end-start});
+    }
+  }
+  if (!notes.length) return JSON.stringify(group);
+  return phraseText(notes.sort((a,b)=>a.offset_beats-b.offset_beats));
+}
+
 export function copyClipGroup(project, ids) {
   const selected = new Set(ids);
   const lanes = new Map(project.tracks.map((track, index) => [track.track_id, index]));
@@ -10,7 +27,8 @@ export function copyClipGroup(project, ids) {
     name: clip.name,
     start_beats: clip.start_beats - firstBeat,
     duration_beats: clip.duration_beats,
-    notes: clip.notes.map(({ pitch, velocity, channel = 1, start_beats, duration_beats, performance }) => ({
+    notes: clip.notes.map(({ pitch, velocity, channel = 1, start_beats, duration_beats, performance, split_id }) => ({
+      ...(split_id ? {split_id} : {}),
       ...(performance ? {performance} : {}),
       pitch, velocity, channel, start_beats: start_beats - firstBeat, duration_beats,
     })),
@@ -34,11 +52,15 @@ export function placeClipGroup(group, tracks, trackId, beat) {
 
 export function createClipClipboard({ getProject, getTarget, getSelection, execute, manual, notify, report, confirmOverwrite }) {
   let group = null;
+  let clipboardText = null;
+  let transferId = null;
   let pendingCut = false;
   return {
     hasContent: () => Boolean(group),
+    matches: data => clipboardText !== null && (!transferId || data.getData(clipType) === transferId) &&
+      data.getData("text/plain").replaceAll("\r\n","\n") === clipboardText,
     async run(action, options = {}) {
-      if (!manual() || pendingCut) return;
+      if ((!manual() && action !== "copy") || pendingCut) return;
       const project = getProject();
       if (action === "paste") {
         if (!group) { report("还没有复制片段"); return; }
@@ -58,6 +80,19 @@ export function createClipClipboard({ getProject, getTarget, getSelection, execu
       const ids = options.clipIds ?? getSelection();
       const copied = copyClipGroup(project, ids);
       if (!copied) { report("请先选择要操作的片段"); return; }
+      const text = clipText(copied);
+      const id = options.transfer ? crypto.randomUUID() : null;
+      if (options.transfer) {
+        options.transfer.setData("text/plain",text);
+        options.transfer.setData(clipType,id);
+      }
+      else if (globalThis.navigator?.clipboard?.writeText) {
+        pendingCut = true;
+        try { await navigator.clipboard.writeText(text); }
+        catch (error) { report(error.message); return; }
+        finally { pendingCut = false; }
+        if (action === "cut" && !manual()) return;
+      }
       if (action === "cut") {
         pendingCut = true;
         try {
@@ -70,6 +105,8 @@ export function createClipClipboard({ getProject, getTarget, getSelection, execu
         }
       }
       group = copied;
+      clipboardText = text;
+      transferId = id;
       notify(action === "cut" ? "片段已剪切" : "片段已复制");
     },
   };

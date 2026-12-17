@@ -58,8 +58,8 @@ struct RuntimeCore {
 }
 
 impl RuntimeHost {
-    pub fn connect(app: AppHandle) -> Result<RuntimeConnection, String> {
-        let paths = RuntimePaths::discover(&app)?;
+    pub fn connect(app: AppHandle) -> Result<Option<RuntimeConnection>, String> {
+        let Some(paths) = RuntimePaths::discover(&app)? else { return Ok(None) };
         let library_path = paths.library_path.clone();
         let mut core = RuntimeCore::load(&library_path)?;
         core.create_runtime(&paths.create_options)?;
@@ -92,11 +92,11 @@ impl RuntimeHost {
             orbit_token: app.state::<crate::commands::agents::DesktopCredentials>().orbit.clone(),
         };
         host.spawn_event_pump(app);
-        Ok(RuntimeConnection {
+        Ok(Some(RuntimeConnection {
             host,
             version,
             library_path,
-        })
+        }))
     }
 
     pub fn invoke(&self, command_type: &str, payload: Value) -> Result<Value, String> {
@@ -372,7 +372,11 @@ struct RuntimePaths {
 }
 
 impl RuntimePaths {
-    fn discover(app: &AppHandle) -> Result<Self, String> {
+    fn discover(app: &AppHandle) -> Result<Option<Self>, String> {
+        let resource_dir = app.path().resource_dir().map_err(|error| error.to_string())?;
+        let Some(library_path) = discover_library_path(&resource_dir, &crate::app_paths::repo_root()?) else {
+            return Ok(None);
+        };
         let paths = ReidomPaths::resolve(app)?;
         let create_options = json!({
             "schema": "agent-runtime-create-options/v1",
@@ -382,22 +386,22 @@ impl RuntimePaths {
             "data_dir": path_string(&paths.runtime_data_dir)
         })
         .to_string();
-        Ok(Self {
-            library_path: discover_library_path(&paths.resource_dir, &paths.repo_root)?,
+        Ok(Some(Self {
+            library_path,
             create_options,
             resources_path: paths.generated_resources_path,
             llm_providers_path: paths.llm_providers_path,
             agent_cluster_path: paths.agent_cluster_path,
-        })
+        }))
     }
 }
 
-fn discover_library_path(resource_dir: &Path, repo_root: &Path) -> Result<PathBuf, String> {
+fn discover_library_path(resource_dir: &Path, repo_root: &Path) -> Option<PathBuf> {
     for var in ["AGENT_RUNTIME_LIBRARY", "AGENT_RUNTIME_LIB"] {
         if let Ok(path) = env::var(var) {
             let path = PathBuf::from(path);
             if path.exists() {
-                return Ok(path);
+                return Some(path);
             }
         }
     }
@@ -437,7 +441,6 @@ fn discover_library_path(resource_dir: &Path, repo_root: &Path) -> Result<PathBu
     candidates
         .into_iter()
         .find(|path| path.exists())
-        .ok_or_else(|| "agent_runtime library not found; set AGENT_RUNTIME_LIBRARY".to_string())
 }
 
 pub(crate) fn read_llm_registration_json(path: &Path) -> Result<Value, String> {

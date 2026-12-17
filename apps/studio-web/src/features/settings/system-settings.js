@@ -12,6 +12,7 @@ export function createSystemSettings({ dialog, service, invoke, onProvidersSaved
   const visited = new Set();
   if (service.isNative && !service.host) initReleaseCheck(dialog, invoke);
   let active = "models";
+  let orbitMissing = false;
   function setPending(value) {
     modal.setPending(value);
     buttons.forEach(button => { button.disabled = value; });
@@ -36,7 +37,7 @@ export function createSystemSettings({ dialog, service, invoke, onProvidersSaved
     if (next === "devices") void devices.load();
     if (next === "stems") void stems.load();
     if (next === "local") void local.load();
-    if (next === "models") void providers.load();
+    if (next === "models" && !orbitMissing) void providers.load();
   }
   dialog.querySelector(".settings-nav").addEventListener("keydown", event=>{
     const i=buttons.indexOf(event.target);
@@ -55,7 +56,15 @@ export function createSystemSettings({ dialog, service, invoke, onProvidersSaved
     providers.reset();
     stems.reset();
   });
-  return { open(trigger) {
+  return { setOrbitMissing(missing) {
+    if (orbitMissing === missing) return;
+    orbitMissing = missing;
+    dialog.querySelector("#settings-provider-form").hidden = missing;
+    dialog.querySelector("#orbit-settings-note").hidden = !missing;
+    visited.delete("models");
+    if (missing) providers.reset();
+    else if (dialog.open && active === "models") activate(active);
+  }, open(trigger) {
     if (trigger?.hasAttribute("data-update")) active = "general";
     if (modal.show({trigger,focus:buttons.find(button => button.dataset.settingsTab === active)})) activate(active);
   } };

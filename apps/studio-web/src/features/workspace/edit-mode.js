@@ -6,7 +6,7 @@ const mutationSelectors = [
   '#undo-command', '#redo-command', '[data-menu-command]', '#tempo-input', '#set-loop-range',
   '[data-transport="recording"]', '[data-transport="loop"]', '[data-transport="metronome"]',
   '#track-effects-panel input', '#track-effects-panel select',
-  '#track-effects-panel button:not([data-close-track-effects], [data-open-master-output], [data-back-to-notes])',
+  '#track-effects-panel button:not([data-close-track-effects], [data-open-master-output], [data-back-to-notes], [data-mix-nav])',
   '#clip-inspector input', '#clip-inspector button[type="submit"]',
   '#roll-key', '#note-operations',
 ].join(',');

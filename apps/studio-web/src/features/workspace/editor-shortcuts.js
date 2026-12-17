@@ -48,6 +48,7 @@ export function createEditorShortcuts({ editorOpen, manual, actions }) {
     for (const operation of ["copy","cut","paste"]) window.addEventListener(operation,event=>{
       if (!event.clipboardData || event.defaultPrevented || textTarget(event) || document.querySelector("dialog[open]") ||
           (!manual() && operation!=="copy")) return;
+      if (operation !== "paste" && !window.getSelection()?.isCollapsed) return;
       const scope=surface==="notes" && !editorOpen() ? "arrangement" : surface;
       if (scope!=="notes" && scope!=="arrangement") return;
       event.preventDefault();

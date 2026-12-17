@@ -65,10 +65,21 @@
 .track-head-controls button:not(:disabled):hover { border-color: var(--line); }
 .track-head-controls [hidden] { display: none; }
 .track-head-controls .track-sound { width: 42px; color: var(--text); }
-.track-head-controls .track-more { margin-inline-start: auto; }
-.track-more svg { fill: currentColor; }
-.track-more[data-attention="record"] { color: #ffaaa3; }
-.track-more[data-attention="monitor"] { color: var(--accent); }
+.track-head-controls .track-sound { margin-inline-start: auto; }
+[data-studio-host] .track-head-controls .track-record { display:none; }
+.track-head-controls .track-record::before {
+  content:""; width:9px; height:9px; border-radius:50%; background:var(--red);
+}
+.arrangement-row .track-head-controls button.track-record[aria-pressed=true] {
+  background:var(--red); color:white;
+}
+.track-head-controls .track-record[aria-pressed=true]::before {
+  background:white; border-radius:2px;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .track-head-controls .track-record[aria-pressed=true]::before { animation:record-pulse 1.2s ease-in-out infinite; }
+}
+@keyframes record-pulse { 50% { opacity:.38; } }
 .track-head-controls [aria-pressed="true"],
 .track-head-controls [aria-expanded="true"] {
   color: #14221c;

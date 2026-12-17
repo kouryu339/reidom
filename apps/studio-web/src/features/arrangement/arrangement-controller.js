@@ -28,7 +28,6 @@ export function createArrangementController({
   openClipProperties,
   countEnabledEffects,
   addTrack,
-  referenceMusic,
   reportError,
   onTimelineChange = () => {},
   onReferenceChange = () => {},
@@ -75,30 +74,6 @@ export function createArrangementController({
     else picked.add(id);
     paintReferences();
     onReferenceChange();
-  }
-  function musicActions({ track, clip }, trigger) {
-    if (!referenceMusic) return [];
-    const knownTracks = new Set(state.project.tracks.map(item => item.track_id));
-    const knownClips = new Set(state.project.clips.map(item => item.clip_id));
-    let target;
-    if (clip) {
-      const selected = referenceClips.size ? [...referenceClips] : selectedClipIds();
-      target = { trackIds: [], clipIds: (selected.includes(clip.clip_id) ? selected : [clip.clip_id]).filter(id => knownClips.has(id)) };
-    } else {
-      const selected = referenceTracks.size ? [...referenceTracks] : selectedTrackIds();
-      target = { trackIds: (selected.includes(track.track_id) ? selected : [track.track_id]).filter(id => knownTracks.has(id)), clipIds: [] };
-      if (selectedTrackIds().includes(track.track_id) && state.selection?.range?.end_beats > state.selection?.range?.start_beats)
-        target.range = { ...state.selection.range };
-    }
-    const projectId = state.project.project_id;
-    const run = choose => {
-      if (projectId !== state.project.project_id) throw new Error("作品已切换，请重新选择引用");
-      return referenceMusic(target, { choose, trigger });
-    };
-    return [
-      { label:t("ctxPrompt"), readonly:true, run:() => run(false) },
-      { label:t("ctxRef"), readonly:true, run:() => run(true) },
-    ];
   }
   document.addEventListener("pointerdown", event => {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.target.closest?.(".arrangement-context-menu, #project-readout, dialog")) return;
@@ -251,13 +226,14 @@ export function createArrangementController({
         const trackHeader = createTrackHeader({
           track, index, selected:trackSelected, active:track.track_id === state.activeTrackId,
           manual:manual(), effects:enabledEffects,
+          recording:state.project.transport?.recording && state.project.transport.record_track_id === track.track_id,
           select:event => {
-            if (referenceMusic && (event.ctrlKey || event.metaKey)) {
+            if (event.ctrlKey || event.metaKey) {
               toggleReference("track", track.track_id, true);
             } else void selectArrangementTrack(track.track_id);
           },
           openSound:() => openTrackEffects(track.track_id),
-          openMenu:(event, anchor) => menu.open(event,[...musicActions({ track }, anchor), ...(manual() ? trackActions(track) : [])],anchor),
+          openMenu:(event, anchor) => menu.open(event,trackActions(track),anchor),
           toggle:control => toggleTrackControl(track.track_id,control),
         });
         const lane = document.createElement("div");
@@ -276,34 +252,34 @@ export function createArrangementController({
           overlay.style.width = `${(fade.end_beats - fade.start_beats) * pixelsPerBeat}px`;
           lane.append(overlay);
         }
+        function openClipMenu(event, clip, anchor) {
+          if (!manual()) return;
+          const selection = selectedClipIds();
+          const clipIds = selection.includes(clip.clip_id) ? selection : [clip.clip_id];
+          menu.open(event, [
+            { label: t("notes"), run: () => openClip(clip) },
+            { label: t("ctxProps"), run: () => openClipProperties(clip.clip_id) },
+            { label: t("ctxCut"), run: () => clipClipboard.run("cut", {clipIds}) },
+            { label: t("ctxCopy"), run: () => clipClipboard.run("copy", {clipIds}) },
+            { label: t("ctxSplit"), run: () => executeProjectCommand("clips.split", { clip_ids: clipIds, at_beats: transportPositionBeats() }, { quiet: true }) },
+            ...fadeActions(track),
+            { label: clipIds.length > 1 ? t("ctxDeleteMany").replace("{count}",clipIds.length) : t("ctxDelete"), danger: true, run: () => executeProjectCommand("clips.delete", { clip_ids: clipIds }, { quiet: true }) },
+          ], anchor);
+        }
         row.addEventListener("contextmenu", event => {
           event.preventDefault();
+          if (!manual()) return;
           if (trackHeader.contains(event.target)) {
-            menu.open(event,[...musicActions({ track }, trackHeader.querySelector(".track-identity")), ...(manual() ? trackActions(track) : [])]);
+            menu.open(event, trackActions(track));
             return;
           }
           const clipElement = event.target.closest(".clip");
           const clip = clipElement && state.project.clips.find(item => item.clip_id === clipElement.dataset.clipId);
           if (clip) {
-            const selection = selectedClipIds();
-            const clipIds = selection.includes(clip.clip_id) ? selection : [clip.clip_id];
-            menu.open(event, [
-              ...musicActions({ track, clip }, clipElement),
-              ...(manual() ? [
-              { label: t("notes"), run: () => openClip(clip) },
-              { label: t("ctxProps"), run: () => openClipProperties(clip.clip_id) },
-              { label: t("ctxCut"), run: () => clipClipboard.run("cut", {clipIds}) },
-              { label: t("ctxCopy"), run: () => clipClipboard.run("copy", {clipIds}) },
-              { label: t("ctxSplit"), run: () => executeProjectCommand("clips.split", { clip_ids: clipIds, at_beats: transportPositionBeats() }, { quiet: true }) },
-              ...fadeActions(track),
-              { label: clipIds.length > 1 ? t("ctxDeleteMany").replace("{count}",clipIds.length) : t("ctxDelete"), danger: true, run: () => executeProjectCommand("clips.delete", { clip_ids: clipIds }, { quiet: true }) },
-              ] : []),
-            ]);
+            openClipMenu(event, clip);
           } else {
             const beat = event.target.closest(".clip-lane") ? Math.max(0, snapBeat(beatAtLanePointer(event, lane))) : transportPositionBeats();
             menu.open(event, [
-              ...musicActions({ track }, trackHeader.querySelector(".track-identity")),
-              ...(manual() ? [
               { label: t("ctxCreate"), disabled: !manual(), run: () => executeProjectCommand("clips.create", { track_id: track.track_id, start_beats: beat, duration_beats: currentBeatsPerBar(beat), name: track.name + " " + t("selClip") }, { quiet: true }) },
               { label: t("ctxPaste"), disabled: !clipClipboard.hasContent(), run: () => clipClipboard.run("paste", { trackId: track.track_id, beat }) },
               ...(clipClipboard.hasContent() ? [{ label:t("ctxOverwrite"), run:() =>
@@ -314,9 +290,7 @@ export function createArrangementController({
                 }, {quiet:true}) },
               ...fadeActions(track),
               { label: t("ctxTrack"), run: addTrack },
-              { label: t("ctxSettings"), disabled: !manual(), run: () => openTrackEffects(track.track_id) },
               { label: t("ctxRemove"), danger: true, run: () => deleteTrack(track.track_id) },
-              ] : []),
             ]);
           }
         });
@@ -354,7 +328,7 @@ export function createArrangementController({
             <i title="${t("ctxResize")}"></i>
           `;
           clipEl.addEventListener("pointerdown", event => {
-            if (!manual() && referenceMusic && event.button === 0) {
+            if (!manual() && event.button === 0) {
               event.stopPropagation();
               toggleReference("clip", clip.clip_id, event.ctrlKey || event.metaKey);
               return;
@@ -365,8 +339,8 @@ export function createArrangementController({
             if (state.clipInteraction?.pointerId === event.pointerId) cancelDrag();
           });
           clipEl.addEventListener("keydown", (event) => {
-            if (referenceMusic && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
-              menu.open(event, musicActions({ track, clip }, clipEl), clipEl); return;
+            if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+              openClipMenu(event, clip, clipEl); return;
             }
             if (event.key === "Enter") {
               event.preventDefault();
@@ -429,9 +403,6 @@ export function createArrangementController({
 
   function trackActions(track) {
     return [
-      {label:t("sound"), run:() => openTrackEffects(track.track_id)},
-      {label:track.arm ? t("ctxDisarm") : t("ctxArm"), run:() => toggleTrackControl(track.track_id,"record")},
-      {label:track.monitor ? t("ctxMonitorOff") : t("ctxMonitorOn"), run:() => toggleTrackControl(track.track_id,"monitor")},
       {label:t("ctxDeleteTrack"), danger:true, run:() => deleteTrack(track.track_id)},
     ];
   }

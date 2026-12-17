@@ -17,6 +17,12 @@ function listen() {
   }, true);
   document.addEventListener("keydown", event => {
     if (event.key !== "Escape" || !active || event.defaultPrevented) return;
+    // The inner picker owns the first Escape; keep its parent menu open.
+    if (CSS.supports("selector(select:open)") && active.contains(event) &&
+        event.target.closest?.("select:open")) {
+      event.stopImmediatePropagation();
+      return;
+    }
     event.preventDefault(); event.stopImmediatePropagation();
     active.close(true);
   }, true);

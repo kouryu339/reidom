@@ -1,6 +1,7 @@
 #include "ReidomEngine.h"
 #include "NoteEditBounds.h"
 #include "SongStructure.h"
+#include "SplitNotes.h"
 
 #include <algorithm>
 #include <cmath>
@@ -50,7 +51,7 @@ std::optional<juce::String> ReidomEngine::duplicateSongSection(const juce::var& 
         part.duration = right - left;
         for (const auto& original : clip.notes) {
             const auto a = std::max(left, original.start), b = std::min(right, original.start + original.duration);
-            if (b - a < kMinimumNoteBeats) continue;
+            if (b - a < (original.splitId.isEmpty()?kMinimumNoteBeats:kSplitTolerance)) continue;
             auto note = original;
             note.start = a - start;
             note.duration = b - a;
@@ -88,11 +89,13 @@ std::optional<juce::String> ReidomEngine::duplicateSongSection(const juce::var& 
     project_.selectedTrackIds.clear();
     for (std::size_t i = 0; i < copies; ++i) {
         const auto at = destination + duration * i;
+        SplitCopies splitCopies;
         for (auto clip : phrase) {
             clip.id = newId("clip");
             clip.start += at;
             for (auto& note : clip.notes) {
                 note.id = newId("note");
+                splitCopies.remap(note);
                 note.start += at;
             }
             project_.selectedClipIds.push_back(clip.id);

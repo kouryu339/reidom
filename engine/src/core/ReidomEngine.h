@@ -128,7 +128,7 @@ private:
 
     void drainRecordedNotes();
 
-    void finishActiveMidiNotes(double endBeat);
+    void finishActiveMidiNotesLocked(double endBeat);
     void queueRecordedNote(const ActiveMidiNote&, double endBeat, double loopLength);
     void reconcileAudioInterruption();
 
@@ -227,6 +227,7 @@ private:
     bool followSystemOutput_ = true;
     juce::String audioError_;
     std::mutex midiMutex_;
+    std::optional<AudioSnapshot::RecordTarget> recordingTarget_; // written under project and MIDI locks
     struct PracticeKey {
         std::uintptr_t source;
         int channel, pitch, velocity;

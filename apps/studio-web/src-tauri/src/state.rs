@@ -43,14 +43,14 @@ impl AppState {
         }
         thread::spawn(move || loop {
             let result = RuntimeHost::connect(app.clone());
-            let connected = result.is_ok();
+            let retry = result.is_err();
             let status = {
                 let state = app.state::<std::sync::Mutex<AppState>>();
                 let mut state = state.lock().expect("app state poisoned");
                 state.apply_runtime_connect_result(result)
             };
             let _ = app.emit("ai-runtime-status", status);
-            if connected {
+            if !retry {
                 return;
             }
             thread::sleep(std::time::Duration::from_secs(2));
@@ -96,14 +96,15 @@ impl AppState {
         self.runtime_error.as_deref()
     }
 
+    fn connected_runtime(&self) -> Result<&RuntimeHost, String> {
+        self.runtime.as_ref().ok_or_else(|| self.runtime_version.clone())
+    }
+
     pub fn ensure_conversation(&mut self) -> Result<String, String> {
         if let Some(conversation_id) = self.current_conversation_id.clone() {
             return Ok(conversation_id);
         }
-        let runtime = self
-            .runtime
-            .as_ref()
-            .ok_or_else(|| "AI runtime is not connected".to_string())?;
+        let runtime = self.connected_runtime()?;
         let conversation_id = runtime.spawn_conversation(self.current_project_id.as_deref().unwrap_or_default())?;
         self.current_conversation_id = Some(conversation_id.clone());
         Ok(conversation_id)
@@ -138,10 +139,7 @@ impl AppState {
     }
 
     pub fn invoke_runtime(&self, command_type: &str, payload: Value) -> Result<Value, String> {
-        self.runtime
-            .as_ref()
-            .ok_or_else(|| "AI runtime is not connected".to_string())?
-            .invoke(command_type, payload)
+        self.connected_runtime()?.invoke(command_type, payload)
     }
 
     pub fn require_project(&self, project_id: &str) -> Result<(), String> {
@@ -158,7 +156,7 @@ impl AppState {
     pub fn replace_conversation(&mut self, snapshot: Option<Value>, archive_id: Option<String>) -> Result<String, String> {
         let project = self.current_project_id.clone().ok_or("请先打开作品")?;
         let old = self.current_conversation_id.clone();
-        let id = self.runtime.as_ref().ok_or("AI runtime is not connected")?.spawn_from_checkpoint(&project, snapshot)?;
+        let id = self.connected_runtime()?.spawn_from_checkpoint(&project, snapshot)?;
         if let Some(old) = old {
             if let Err(error) = self.invoke_runtime("conversation.close", json!({"conversation_id":old})) {
                 let _ = self.invoke_runtime("conversation.close", json!({"conversation_id":id}));
@@ -172,9 +170,16 @@ impl AppState {
         Ok(id)
     }
 
-    fn apply_runtime_connect_result(&mut self, result: Result<RuntimeConnection, String>) -> Value {
+    fn apply_runtime_connect_result(&mut self, result: Result<Option<RuntimeConnection>, String>) -> Value {
         match result {
-            Ok(connection) => {
+            Ok(None) => {
+                self.runtime = None;
+                self.runtime_mode = "no-orbit".to_string();
+                self.runtime_version = "Without Orbit".to_string();
+                self.runtime_connecting = false;
+                self.runtime_error = None;
+            }
+            Ok(Some(connection)) => {
                 self.runtime = Some(connection.host);
                 self.runtime_mode = "embedded-ai-runtime".to_string();
                 self.runtime_version = format!(
@@ -195,5 +200,22 @@ impl AppState {
             }
         }
         self.instance_status_value()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_orbit_is_not_a_connection_failure() {
+        let mut state = AppState::new();
+        let failed = state.apply_runtime_connect_result(Err("load failed".into()));
+        assert_eq!(failed["runtime_mode"], "unavailable");
+        assert!(state.runtime_connecting);
+        let absent = state.apply_runtime_connect_result(Ok(None));
+        assert_eq!(absent["runtime_mode"], "no-orbit");
+        assert!(absent["diagnostic"].is_null());
+        assert!(!state.runtime_connecting && !state.runtime_connected());
     }
 }

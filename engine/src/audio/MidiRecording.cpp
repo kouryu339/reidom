@@ -36,7 +36,14 @@ void ReidomEngine::drainRecordedNotes() {
                 TimelineMap{}.meterAt(captured.startBeat);
             const auto barLength = meter.barLength;
             clip.start = meter.barStart;
-            clip.duration = std::max(barLength, captured.startBeat + captured.durationBeats - clip.start);
+            auto end = meter.barStart + barLength;
+            for (const auto& other : project_.clips) {
+                if (other.trackId != captured.trackId) continue;
+                if (other.start + other.duration <= captured.startBeat)
+                    clip.start = std::max(clip.start, other.start + other.duration);
+                if (other.start > captured.startBeat) end = std::min(end, other.start);
+            }
+            clip.duration = end - clip.start;
             project_.clips.push_back(std::move(clip));
             found = std::prev(project_.clips.end());
         }
@@ -56,8 +63,7 @@ void ReidomEngine::queueRecordedNote(const ActiveMidiNote& active, double endBea
         std::max(kMinimumNoteBeats, duration), active.channel});
 }
 
-void ReidomEngine::finishActiveMidiNotes(double endBeat) {
-    std::scoped_lock lock(midiMutex_);
+void ReidomEngine::finishActiveMidiNotesLocked(double endBeat) {
     const auto snapshot = audioSnapshot_.load();
     const auto loopLength = snapshot && snapshot->loop ? snapshot->loopEndBeat - snapshot->loopStartBeat : 0.0;
     for (const auto& active : activeMidiNotes_) queueRecordedNote(active, endBeat, loopLength);
@@ -96,7 +102,7 @@ void ReidomEngine::handleIncomingMidiMessage(juce::MidiInput* input, const juce:
         return;
     }
     const auto snapshot = audioSnapshot_.load();
-    if (!snapshot || (message.isNoteOn() && snapshot->recordTargets.empty())) return;
+    if (!snapshot) return;
     const auto nowBeat = playheadBeats_.load();
     const auto loopLength = snapshot->loop ? snapshot->loopEndBeat - snapshot->loopStartBeat : 0.0;
     const auto matches = [&](const auto& note) {
@@ -111,20 +117,22 @@ void ReidomEngine::handleIncomingMidiMessage(juce::MidiInput* input, const juce:
         return true;
     });
     if (message.isNoteOn()) {
-        for (const auto& target : snapshot->recordTargets) {
+        const auto receive = [&](const AudioSnapshot::RecordTarget& target, bool capture) {
             if (target.monitor && updated.size() < 4096)
                 updated.push_back({target.trackId, channel, pitch, target.gain * message.getFloatVelocity(),
                     target.pan, juce::Time::getMillisecondCounterHiRes() * 0.001, target.voice, source,
                     std::clamp(static_cast<int>(message.getVelocity()),1,127)});
-            if (recording_.load()) {
+            if (capture) {
                 if (activeMidiNotes_.size() >= 4096 || pendingMidiNotes_.size() >= kProjectNoteLimit) {
                     ++droppedMidiNotes_;
-                    continue;
+                    return;
                 }
                 activeMidiNotes_.push_back({target.trackId, channel, pitch,
                     std::clamp(static_cast<int>(message.getVelocity()), 1, 127), nowBeat, source});
             }
-        }
+        };
+        if (recordingTarget_) receive(*recordingTarget_, recording_.load());
+        else for (const auto& target : snapshot->recordTargets) receive(target, false);
     }
     liveMidiNotes_.store(std::make_shared<const std::vector<LiveMidiNote>>(std::move(updated)));
 }

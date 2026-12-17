@@ -46,6 +46,8 @@ import { createAudioFeedback } from "./src/features/audio/audio-feedback.js";
 import { createWavExporter } from "./src/features/audio/wav-export.js";
 import { createMasterOutput } from "./src/features/audio/master-output.js";
 import { transportIntent } from "./src/features/audio/transport-intent.js";
+import { recordMonitorEnabled } from "./src/features/settings/device-settings.js";
+import { syncRecordButton } from "./src/features/arrangement/track-header.js";
 import { openEditorReference, recentEdits } from "./src/features/workspace/editor-reference.js";
 import { openAgentConnection } from "./src/features/project/agent-connection.js";
 import { createCommandQueue, acceptsSnapshot } from "./src/shared/command-queue.js";
@@ -70,8 +72,6 @@ const EDITOR_MODEL = {
     { key: "sync", label: "同步", value: "内部" },
   ],
   trackControls: [
-    { key: "record", label: "●", title: "录音预备" },
-    { key: "monitor", label: "◉", title: "输入监听" },
     { key: "mute", label: "静", title: "静音" },
     { key: "solo", label: "独", title: "独奏" },
   ],
@@ -212,6 +212,7 @@ workspaceDock.register("assistant", {
 });
 workspaceDock.open("assistant");
 const musicInput = createMusicInput({
+  canAttach: () => state.runtimeStatus?.runtime_mode !== "no-orbit",
   conversation: orbitView, getProject: () => state.project, getPlayhead: transportPositionBeats,
   getRange: () => state.selection?.range,
   reveal: () => workspaceDock.open("assistant"),
@@ -350,16 +351,16 @@ const shortcuts = createEditorShortcuts({
     ),
     clipboard: (operation, scope, data) => {
       try {
+        if (scope==="arrangement" && operation!=="paste" && state.editorOpen && selectedNoteIds().length)
+          scope="notes";
+        if (scope==="arrangement" && (operation!=="paste" || !data || clipClipboard.matches(data)))
+          return clipClipboard.run(operation,{transfer:data});
         const phrase=operation==="paste" && data ? readPhrase(data.getData("text/plain")) : null;
         if (scope==="notes") {
           if (operation==="paste" && data && !phrase) return statusCenter.info("请先复制音符");
           return noteClipboard(operation,operation==="paste" ? phrase : data);
         }
-        if (!phrase) {
-          if (data && operation!=="paste") data.setData("text/plain","Reidom clips");
-          if (operation==="paste" && data && data.getData("text/plain")!=="Reidom clips") return;
-          return clipClipboard.run(operation);
-        }
+        if (!phrase) return;
         if (!canEdit()) return;
         const project=state.project, track=state.activeTrackId, beat=snapBeat(transportPositionBeats());
         const target=project.clips.find(c=>c.track_id===track && beat>=c.start_beats && beat<c.start_beats+c.duration_beats);
@@ -529,7 +530,6 @@ const arrangement = createArrangementController({
   openClipProperties,
   countEnabledEffects,
   addTrack,
-  referenceMusic: musicInput.reference,
   reportError: message => statusCenter.error(message),
   onTimelineChange: (width,scroll,ppb) => songStructure.renderTimeline(width,scroll,ppb),
   onReferenceChange: refreshProjectReadout,
@@ -586,8 +586,8 @@ async function boot() {
     onProvidersSaved:() => void orbitView.refreshProviders(),
   });
   state.runtime = new ReidomRuntimeBridge();
-  if (!state.service.host) configureConversation();
-  else {
+  if (!state.service.host && !state.service.isNative) configureConversation();
+  if (state.service.host) {
     workspaceDock.close();
     const caps=state.service.host.capabilities;
     document.documentElement.dataset.studioHost=caps.write?"editor":"viewer";
@@ -646,17 +646,28 @@ async function boot() {
   },error=>statusCenter.error(String(error)));
   onLocaleChange(() => { editMode.render(); projectLibrary.render(); quickStart.render(); renderTransport(); refreshProjectReadout(); renderArrangement(); pianoRollPanel.render(); updateHostPill(); });
   try {
-    state.runtimeStatus = await state.runtime.hydrate({
-      onStatus: (status) => {
-        state.runtimeStatus=status;updateHostPill();
-        if(status.healthy)void connectConversation();
-      },
+    const status = await state.runtime.hydrate({
+      onStatus: applyRuntimeStatus,
       onDiagnostic: (payload) => console.warn("AI runtime diagnostic",payload),
     });
-    if(state.runtimeStatus?.healthy)void connectConversation();
+    if (!state.runtimeStatus) applyRuntimeStatus(status);
   } catch(error) {
     console.warn("AI unavailable; DAW remains usable",error);
     statusCenter.info(t("agentDisconnected"));
+  }
+}
+
+function applyRuntimeStatus(status) {
+  state.runtimeStatus = status;
+  updateHostPill();
+  if (state.service.host || !state.service.isNative) return;
+  const absent = status.runtime_mode === "no-orbit";
+  document.querySelector("#without-orbit").hidden = !absent;
+  el.conversation.hidden = absent;
+  systemSettings.setOrbitMissing(absent);
+  if (status.healthy && !absent) {
+    if (!assistantConversation) configureConversation();
+    void connectConversation();
   }
 }
 
@@ -783,7 +794,7 @@ function wireEvents() {
       closeOnAction:true, align:"start",
     });
   }
-  document.querySelector("#connect-agent").addEventListener("click", event =>
+  for (const button of document.querySelectorAll("#connect-agent, #without-orbit button")) button.addEventListener("click", event =>
     openAgentConnection({invoke, returnFocus:event.currentTarget}));
   document.querySelector("#shortcut-reference")?.addEventListener("click", () =>
     openEditorReference({kind:"shortcuts",returnFocus:menuTrigger("help-menu")}));
@@ -1026,7 +1037,7 @@ function trackMixTarget() {
   const track = project.tracks.find(item => item.track_id === effectsTrackId);
   if (!track) return null;
   return { key: JSON.stringify([project.project_id, project.editing?.edit_epoch, effectsPanelSequence]),
-    revision:project.revision, track };
+    revision:project.revision, track, color:trackColor(project.tracks.indexOf(track)) };
 }
 
 async function applyTrackVst3(track,action,selection,classId,instrument=false) {
@@ -1760,7 +1771,6 @@ function renderTransport() {
     const key = button.dataset.transport;
     const active =
       (key === "play" && transport.playing) ||
-      (key === "recording" && transport.recording) ||
       Boolean(transport[key]);
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed",String(active));
@@ -1773,12 +1783,15 @@ function renderTransport() {
       button.title=label+" ("+t("space")+")";
       button.setAttribute("aria-label",label);
     }
-    if (key === "recording") {
-      const label = t(transport.recording ? "recordStop" : "recordStart");
-      button.title = label;
-      button.setAttribute("aria-label", label);
-    }
   });
+  const target = transport.recording ? transport.record_track_id : null;
+  document.querySelectorAll('.track-record[aria-pressed="true"]').forEach(button => {
+    if (button.dataset.recordTrack !== target) syncRecordButton(button,false);
+  });
+  if (target) {
+    const button = document.querySelector(`.track-record[data-record-track="${CSS.escape(target)}"]`);
+    if (button) syncRecordButton(button,true);
+  }
   if (el.setLoopRange) {
     const hasRange = Number(transport.loop_end_beats || 0) > Number(transport.loop_start_beats || 0);
     el.setLoopRange.classList.toggle("active", Boolean(transport.loop && hasRange));
@@ -1860,7 +1873,13 @@ function trackControlButton(trackId, control, label, title = control) {
 }
 
 async function toggleTrackControl(trackId, control) {
-  const key = control === "record" ? "arm" : control;
+  if (control === "record")
+    return executeProjectCommand("transport.set_state", () => {
+      const payload = transportIntent("recording",state.project,trackId)[1];
+      if (payload.recording) payload.monitor_input = recordMonitorEnabled();
+      return payload;
+    }, {quiet:true});
+  const key = control;
   await executeProjectCommand("routes.set_state", () => {
     const track = state.project.tracks.find(item => item.track_id === trackId);
     if (!track) throw new Error("轨道已不存在");
@@ -1890,7 +1909,6 @@ function routeControlValue(trackId, control) {
   if (control in local) return Boolean(local[control]);
   const track = state.project.tracks.find((item) => item.track_id === trackId);
   if (!track) return false;
-  if (control === "record") return Boolean(track.arm);
   return Boolean(track[control]);
 }
 

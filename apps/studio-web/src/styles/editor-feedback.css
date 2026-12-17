@@ -4,7 +4,7 @@
 }
 .arrangement-row .track-head-controls button[aria-pressed=true]{background:var(--accent);color:var(--chrome-1)}
 .track-head-controls .track-mix-toggle{width:auto;min-width:38px;padding-inline:5px;font-size:12px}
-.track-head-controls .track-sound,.track-head-controls .track-more{width:28px}
+.track-head-controls .track-sound{width:28px}
 .track-head-controls .track-sound[aria-expanded=true]{color:var(--accent);background:var(--primary-surface)}
 .arrangement-row .track-head-controls button[data-attention=record]{color:var(--red)}
 .arrangement-row .track-head-controls button[data-attention=monitor]{color:var(--accent)}

@@ -1,5 +1,6 @@
 #include "ReidomEngine.h"
 #include "ProjectTiming.h"
+#include "SplitNotes.h"
 #include <algorithm>
 #include "SongStructure.h"
 #include <cmath>
@@ -71,7 +72,7 @@ juce::var schemaFor(const juce::String& target) {
     return object({{"id", rule("string", 1, 80)}, {"pitch", rule("integer", 0, 127)},
         {"performance",object({{"type","object"},{"properties",schemaFor("performance")}})},
         {"velocity", rule("integer", 1, 127)}, {"channel",rule("integer",1,16)}, {"start_beats", rule("number")},
-        {"duration_beats", rule("number", 0.03125)}});
+        {"split_id",rule("string",1,80)}, {"duration_beats", rule("number", kSplitTolerance)}});
 }
 
 void check(const juce::var& value, const juce::String& target, bool complete) {
@@ -159,8 +160,8 @@ juce::var ReidomEngine::document(const ProjectState& project, int64_t epoch, boo
     }
     for (const auto& clip : project.clips) {
         std::vector<juce::var> notes;
-        for (const auto& note : clip.notes) notes.push_back(audio::withPerformance(object({{"id", note.id}, {"pitch", note.pitch},
-            {"velocity", note.velocity}, {"channel",note.channel}, {"start_beats", note.start}, {"duration_beats", note.duration}}),note.performance));
+        for (const auto& note : clip.notes) notes.push_back(noteAttributes(object({{"id", note.id}, {"pitch", note.pitch},
+            {"velocity", note.velocity}, {"channel",note.channel}, {"start_beats", note.start}, {"duration_beats", note.duration}}),note));
         clips.push_back(object({{"id", clip.id}, {"track_id", clip.trackId}, {"name", clip.name},
             {"start_beats", clip.start}, {"duration_beats", clip.duration}, {"notes", array(notes)}}));
     }
@@ -369,6 +370,8 @@ juce::var ReidomEngine::applyDocumentChanges(const ProjectState& project, const 
                 check(value, "notes", true);
                 Note note{stringProperty(value, "id"), intProperty(value, "pitch"), doubleProperty(value, "start_beats"), doubleProperty(value, "duration_beats"), intProperty(value, "velocity")};
                 note.channel = intProperty(value,"channel",1);
+                note.splitId = stringProperty(value,"split_id");
+                require(note.splitId.isNotEmpty() || note.duration >= kMinimumNoteBeats, "Note duration below minimum");
                 if (auto failure = audio::readPerformance(property(value,"performance"),note.performance))
                     require(false,*failure);
                 require(noteIds.insert(note.id).second && noteIds.size() <= 65536, "Duplicate note id or note budget exceeded");

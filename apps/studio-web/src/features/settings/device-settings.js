@@ -1,10 +1,17 @@
 import { t, onLocaleChange } from "../../shared/i18n.js";
+const monitorKey = "reidom.midi.recordMonitor";
+export function recordMonitorEnabled() {
+  try { return localStorage.getItem(monitorKey) !== "off"; }
+  catch { return true; }
+}
 export function createDeviceSettingsController({ dialog, service, setPending }) {
   const form = dialog.querySelector("#device-settings-form");
   const output = dialog.querySelector("#audio-output-device");
   const sampleRate = dialog.querySelector("#audio-sample-rate");
   const bufferSize = dialog.querySelector("#audio-buffer-size");
   const midiInputs = dialog.querySelector("#midi-input-list");
+  const monitor = dialog.querySelector("#record-monitor");
+  let savedMonitor = true;
   const diagnostic = dialog.querySelector("#device-diagnostic");
   const format = form.querySelector("[data-audio-format]");
   const hint = form.querySelector("[data-format-hint]");
@@ -87,7 +94,7 @@ export function createDeviceSettingsController({ dialog, service, setPending }) 
     updateSummary();
     fields.disabled = baseline === null || pending;
     sampleRate.disabled = bufferSize.disabled = useDeviceDefaults();
-    apply.disabled = fields.disabled || JSON.stringify(draft()) === JSON.stringify(baseline);
+    apply.disabled = fields.disabled || (monitor.checked === savedMonitor && JSON.stringify(draft()) === JSON.stringify(baseline));
   }
   fields.addEventListener("change", () => { message(); syncControls(); });
 
@@ -101,6 +108,7 @@ export function createDeviceSettingsController({ dialog, service, setPending }) 
       const settings = await service.deviceSettings();
       if (request !== loadId || !dialog.open) return;
       render(settings);
+      monitor.checked = savedMonitor = recordMonitorEnabled();
       baseline = draft();
       fields.hidden = false;
       syncControls();
@@ -121,9 +129,14 @@ export function createDeviceSettingsController({ dialog, service, setPending }) 
     syncControls();
     message(t("applyingDevice"));
     try {
-      const settings = await service.configureDevices(next);
-      render(settings);
-      baseline = draft();
+      if (JSON.stringify(next) !== JSON.stringify(baseline)) {
+        render(await service.configureDevices(next));
+        baseline = draft();
+      }
+      if (monitor.checked !== savedMonitor) {
+        localStorage.setItem(monitorKey, monitor.checked ? "on" : "off");
+        savedMonitor = monitor.checked;
+      }
       message(t("devicesUpdated"));
     } catch (error) {
       message(`${t("applyDeviceFailed")}：${error.message || String(error)}`,true);

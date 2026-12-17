@@ -1,5 +1,6 @@
 #include "ReidomEngine.h"
 #include "NoteEditBounds.h"
+#include "SplitNotes.h"
 
 #include <algorithm>
 #include <cmath>
@@ -55,11 +56,12 @@ juce::var ReidomEngine::applyCommand(const juce::var& command) {
             !std::isfinite(beat) || beat < 0 || beat > 100000)
             return error("invalid_transport_position","Invalid playhead beat");
     }
-    const auto viewing = type == "selection.set" || panic || (type == "transport.set_state" &&
+    const auto transientTransport = type == "transport.set_state" &&
         property(payload, "tempo").isVoid() && property(payload, "bpm").isVoid() &&
         property(payload, "loop").isVoid() && property(payload, "loop_start_beats").isVoid() &&
         property(payload, "loop_end_beats").isVoid() && property(payload, "metronome").isVoid() &&
-        !boolProperty(payload, "recording"));
+        property(payload, "punch").isVoid() && property(payload, "sync").isVoid();
+    const auto viewing = type == "selection.set" || panic || (transientTransport && !boolProperty(payload,"recording"));
     if (source == "ai")
         return error("use_document_edit", "AI must use the schema-validated document.edit entry point");
     if (!viewing && !manualEditing_)
@@ -72,12 +74,17 @@ juce::var ReidomEngine::applyCommand(const juce::var& command) {
         (project_.transport.recording && !property(payload, "recording").isVoid() && !boolProperty(payload, "recording")));
     if (startingRecording && practiceLease_.load()>juce::Time::getMillisecondCounterHiRes())
         return error("practice_active","请先停止试奏室 MIDI 录制");
-    if (startingRecording && (stopping || !boolProperty(payload, "playing", playing_.load()) ||
-        std::ranges::none_of(project_.tracks, &Track::arm)))
-        return error("recording_not_ready", "Arm a track and start playback before recording");
-    if (project_.transport.recording &&
-        (!viewing || (transportCommand && (!property(payload, "position").isVoid() || !rawBeat.isVoid()) && !stopping)))
-        return error("recording_active", "Stop recording before changing the project or seeking");
+    const bool targeting = type == "transport.set_state" && !property(payload,"record_track_id").isVoid();
+    Track* target = nullptr;
+    if (targeting || startingRecording) {
+        if (targeting) target = findTrack(stringProperty(payload,"record_track_id"));
+        else if (std::ranges::count_if(project_.tracks, &Track::arm) == 1)
+            target = &*std::ranges::find_if(project_.tracks, &Track::arm);
+        if (!target || stopping || !boolProperty(payload,"recording") || !boolProperty(payload,"playing",playing_.load()))
+            return error("recording_not_ready", "Select one recording track and start playback");
+    }
+    if (project_.transport.recording && !viewing && !(targeting && transientTransport))
+        return error("recording_active", "Stop recording before changing the project");
     if (startingRecording) {
         recordingStartState_ = project_;
         recordedInTake_ = false;
@@ -85,14 +92,30 @@ juce::var ReidomEngine::applyCommand(const juce::var& command) {
     }
     if (stopping) {
         // Close the MIDI producer before finalizing the take on the command thread.
-        recording_.store(false);
-        finishActiveMidiNotes(playheadBeats_.load());
+        {
+            std::scoped_lock lock(midiMutex_);
+            recording_.store(false);
+            finishActiveMidiNotesLocked(playheadBeats_.load());
+            recordingTarget_.reset();
+        }
         drainRecordedNotes();
         previewNote_.store(nullptr);
         effectsResetRequested_.store(true);
     }
     const auto before = project_;
-    if (const auto failure = mutate(type, payload); failure.has_value()) {
+    // Keep note-on/off and the playhead/target transition on the same side of the cut.
+    std::unique_lock midiLock(midiMutex_, std::defer_lock);
+    if (target || (project_.transport.recording && !stopping && transportCommand &&
+        (!property(payload,"position").isVoid() || !rawBeat.isVoid()))) {
+        midiLock.lock();
+        finishActiveMidiNotesLocked(playheadBeats_.load());
+        if (target) recordingTarget_ = AudioSnapshot::RecordTarget{
+            target->id, voiceForInstrument(target->instrument,target->role),
+            target->volume, target->pan, targeting ? boolProperty(payload,"monitor_input",true) : target->monitor};
+    }
+    const auto failure = mutate(type, payload);
+    if (midiLock.owns_lock()) midiLock.unlock();
+    if (failure.has_value()) {
         project_ = before;
         return error("command_rejected", *failure);
     }
@@ -548,6 +571,7 @@ std::optional<juce::String> ReidomEngine::mutateNotes(const juce::String& type, 
                     continue;
                 auto copy = note;
                 copy.id = newId("note");
+                if (copy.splitId.isNotEmpty()) copy.splitId = copy.id;
                 copy.start += offset;
                 clip.notes.push_back(copy);
                 created.push_back(copy.id);
@@ -684,6 +708,7 @@ std::optional<juce::String> ReidomEngine::mutateClips(const juce::String& type, 
         static_cast<std::size_t>(std::count_if(project_.clips.begin(), project_.clips.end(), isSelected)) != selected.size())
         return "One or more clips no longer exist";
     if (type == "clips.duplicate") {
+        SplitCopies copies;
         const auto original = project_.clips;
         std::vector<juce::String> created;
         for (const auto& clip : original) {
@@ -695,6 +720,7 @@ std::optional<juce::String> ReidomEngine::mutateClips(const juce::String& type, 
             copy.start = std::max(0.0, copy.start + (delta == 0.0 ? 4.0 : delta));
             for (auto& note : copy.notes) {
                 note.id = newId("note");
+                copies.remap(note);
                 note.start = std::max(0.0, note.start + (delta == 0.0 ? 4.0 : delta));
             }
             project_.clips.push_back(copy);
@@ -714,40 +740,49 @@ std::optional<juce::String> ReidomEngine::mutateClips(const juce::String& type, 
             : std::optional<juce::String>("No matching clips");
     }
     if (type == "clips.split") {
-        const auto splitBeat = std::max(0.0, doubleProperty(payload, "at_beats", playheadBeats_.load()));
+        const auto splitBeat = doubleProperty(payload, "at_beats", playheadBeats_.load());
+        if (!std::isfinite(splitBeat)) return "Invalid split position";
+        std::size_t noteCount = 0, matched = 0;
         std::vector<Clip> created;
         for (auto& clip : project_.clips) {
-            if (!selected.contains(clip.id) || splitBeat <= clip.start || splitBeat >= clip.start + clip.duration)
-                continue;
+            noteCount += clip.notes.size();
+            if (!selected.contains(clip.id)) continue;
+            ++matched;
             const auto oldEnd = clip.start + clip.duration;
-            Clip right = clip;
-            right.id = newId("clip");
-            right.name += " B";
-            right.start = splitBeat;
-            right.duration = oldEnd - splitBeat;
-            right.notes.clear();
+            if (splitBeat <= clip.start + kSplitTolerance || splitBeat >= oldEnd - kSplitTolerance) continue;
+            if (splitBeat - clip.start < kMinimumNoteBeats || oldEnd - splitBeat < kMinimumNoteBeats)
+                return "Split too close to clip edge (minimum 1/32 beat)";
+            Clip right{newId("clip"), clip.trackId, clip.name, splitBeat, oldEnd - splitBeat, {}};
             std::vector<Note> leftNotes;
             for (const auto& note : clip.notes) {
                 const auto noteEnd = note.start + note.duration;
-                if (note.start < splitBeat) {
+                if (noteEnd <= splitBeat + kSplitTolerance) leftNotes.push_back(note);
+                else if (note.start >= splitBeat - kSplitTolerance) {
+                    right.notes.push_back(note);
+                    if (note.start < splitBeat) right.notes.back().start = splitBeat;
+                } else {
                     auto left = note;
-                    left.duration = std::max(0.03125, std::min(noteEnd, splitBeat) - note.start);
+                    if (left.splitId.isEmpty()) left.splitId = newId("tie");
+                    left.duration = splitBeat - note.start;
                     leftNotes.push_back(left);
-                }
-                if (noteEnd > splitBeat) {
-                    auto rightNote = note;
+                    auto rightNote = left;
                     rightNote.id = newId("note");
-                    rightNote.start = std::max(note.start, splitBeat);
-                    rightNote.duration = std::max(0.03125, noteEnd - rightNote.start);
+                    rightNote.start = splitBeat;
+                    rightNote.duration = noteEnd - splitBeat;
                     right.notes.push_back(rightNote);
+                    ++noteCount;
                 }
             }
             clip.notes = std::move(leftNotes);
             clip.duration = splitBeat - clip.start;
             created.push_back(std::move(right));
         }
+        if (matched != selected.size()) return "One or more clips no longer exist";
+        if (project_.clips.size()+created.size()>2048 || noteCount>kProjectNoteLimit)
+            return "Split exceeds project clip or note limit";
         if (created.empty())
             return "Split point must be inside a selected clip";
+        project_.selectedNoteIds.clear();
         project_.selectedClipIds.clear();
         for (auto& clip : created) {
             project_.selectedClipIds.push_back(clip.id);

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include "SplitNotes.h"
 #include <set>
 #include <utility>
 
@@ -21,9 +22,9 @@ bool numberInRange(const juce::var& object, const char* key, double low, double 
            (!integer || std::trunc(number) == number);
 }
 
-bool validTimes(const juce::var& value) {
+bool validTimes(const juce::var& value, double minimum = kMinimumNoteBeats) {
     return numberInRange(value, "start_beats", 0, 100000) &&
-           numberInRange(value, "duration_beats", 0.03125, 100000);
+           numberInRange(value, "duration_beats", minimum, 100000);
 }
 }  // namespace
 
@@ -38,6 +39,7 @@ std::optional<juce::String> ReidomEngine::pasteClips(const juce::var& payload) {
     std::size_t noteCount = 0;
 
     std::vector<Clip> clips;
+    SplitCopies copies;
     clips.reserve(static_cast<std::size_t>(items->size()));
     for (const auto& item : *items) {
         Clip clip;
@@ -55,13 +57,17 @@ std::optional<juce::String> ReidomEngine::pasteClips(const juce::var& payload) {
         clip.duration = doubleProperty(item, "duration_beats");
         clip.notes.reserve(static_cast<std::size_t>(noteItems->size()));
         for (const auto& note : *noteItems) {
-            if (!validTimes(note) || !numberInRange(note, "pitch", 0, 127, true) ||
+            const auto splitId = stringProperty(note,"split_id");
+            if (splitId.length()>80 || !validTimes(note,splitId.isEmpty()?kMinimumNoteBeats:kSplitTolerance) ||
+                !numberInRange(note, "pitch", 0, 127, true) ||
                 !numberInRange(note, "velocity", 1, 127, true) ||
                 !numberInRange(note, "channel", 1, 16, true))
                 return "Pasted note has invalid time or MIDI data";
             clip.notes.push_back({newId("note"), intProperty(note, "pitch"),
                 doubleProperty(note, "start_beats"), doubleProperty(note, "duration_beats"),
                 intProperty(note, "velocity"), intProperty(note, "channel")});
+            clip.notes.back().splitId = splitId;
+            copies.remap(clip.notes.back());
             if (auto failure = audio::readPerformance(property(note,"performance"),clip.notes.back().performance)) return failure;
         }
         clips.push_back(std::move(clip));

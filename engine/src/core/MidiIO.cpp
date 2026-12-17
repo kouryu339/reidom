@@ -1,5 +1,6 @@
 #include "ReidomEngine.h"
 #include "SongStructure.h"
+#include "SplitNotes.h"
 #include "NoteEditBounds.h"
 #include "ProjectTiming.h"
 #include <algorithm>
@@ -245,21 +246,14 @@ juce::var ReidomEngine::exportMidi() const {
     for (const auto &track : project_.tracks) {
         juce::MidiMessageSequence sequence;
         sequence.addEvent(juce::MidiMessage::textMetaEvent(3, track.name));
-        for (const auto &clip : project_.clips) {
-            if (clip.trackId != track.id)
-                continue;
-            for (const auto &note : clip.notes) {
-                const auto start = std::max(note.start, clip.start);
-                const auto end = std::min(note.start + note.duration, clip.start + clip.duration);
-                if (end <= start)
-                    continue;
+        forEachSoundingNote(project_,track.id,
+            [&](const Note& note, const Clip&, double start, double end, double) {
                 sequence.addEvent(juce::MidiMessage::noteOn(
                                       note.channel, note.pitch,
                                       static_cast<juce::uint8>(std::clamp(note.velocity, 1, 127))),
                                   start * ppq);
                 sequence.addEvent(juce::MidiMessage::noteOff(note.channel, note.pitch), end * ppq);
-            }
-        }
+            });
         for (const auto &event : *track.midiEvents.getArray()) {
             juce::MemoryBlock bytes;
             juce::MemoryOutputStream output(bytes, false);

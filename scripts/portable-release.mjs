@@ -41,6 +41,31 @@ if (action === "keygen") {
       assert(!lstatSync(file).isSymbolicLink(), "Unexpected link in distribution");
       return true;
     }});
+    if (desktop) {
+      const folder = join(temp,root,"versions",version);
+      // Keep the staged, pinned bootstrap for explicit installation and DLL verification only.
+      cpSync(join(folder,launcher),join(folder,"Install-Orbit.cmd"),{errorOnExist:true,force:false});
+      writeFileSync(join(folder,launcher),[
+        "@echo off",
+        'if /i "%~1"=="--install-orbit" goto orbit',
+        'if exist "%~dp0orbit\\agent_runtime.dll" goto orbit',
+        'start "" /D "%~dp0." "%~dp0reidom-console.exe"',
+        "exit /b %errorlevel%",
+        ":orbit",
+        '"%~dp0Install-Orbit.cmd"',
+        ""
+      ].join("\r\n"));
+      writeFileSync(join(folder,"README.txt"),[
+        "Reidom Studio | Windows x64 | Requires WebView2",
+        "Extract the whole ZIP. Run Start-Reidom.cmd from the top folder.",
+        "Editing, playback and external MCP agents do not need Orbit.",
+        "Optional built-in assistant: close Reidom and run Start-Reidom.cmd --install-orbit.",
+        "Requires Windows PowerShell and tar.exe. The installer verifies the archive and DLL.",
+        "For offline installation place the pinned ZIP in this version's orbit folder first.",
+        "See orbit/orbit-runtime.lock.json for version and SHA-256 checksums.",
+        ""
+      ].join("\r\n"));
+    }
     writeFileSync(join(temp,root,launcher),'@rem previous=\r\n@"%~dp0versions\\'+version+'\\'+launcher+'" %*\r\n');
     execFileSync("tar.exe",["-acf",zip,"-C",temp,root]);
     const hash=createHash("sha256");

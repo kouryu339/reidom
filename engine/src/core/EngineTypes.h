@@ -30,6 +30,7 @@ struct Note {
     int velocity = 90;
     int channel = 1;
     reidom::audio::PerformancePtr performance{};
+    juce::String splitId{};
 };
 
 struct Clip {

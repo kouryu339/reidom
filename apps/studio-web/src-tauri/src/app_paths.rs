@@ -6,8 +6,6 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
 pub struct ReidomPaths {
-    pub repo_root: PathBuf,
-    pub resource_dir: PathBuf,
     pub runtime_data_dir: PathBuf,
     pub generated_resources_path: PathBuf,
     pub llm_providers_path: Option<PathBuf>,
@@ -42,8 +40,6 @@ impl ReidomPaths {
             .join("llm-providers.example.json");
         let llm_providers_path = first_existing([user_llm, repo_llm, repo_example_llm]);
         Ok(Self {
-            repo_root: repo_root.clone(),
-            resource_dir,
             runtime_data_dir,
             generated_resources_path,
             llm_providers_path,

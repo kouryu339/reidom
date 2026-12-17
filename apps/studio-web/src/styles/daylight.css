@@ -32,6 +32,13 @@ button { background:var(--chrome-2); border-color:var(--line); color:var(--text)
 button:hover:not(:disabled) { background:var(--chrome-3); color:var(--text); }
 .daw-shell :is(.control-bar, .menu-bar) { background: var(--chrome-0); }
 #conversation { display:flex; }
+#conversation[hidden], #settings-provider-form[hidden] { display:none; }
+#without-orbit:not([hidden]) {
+  display:grid; justify-items:center; gap:12px; margin:auto; padding:24px;
+  text-align:center; line-height:1.6; color:var(--muted);
+}
+#without-orbit strong { color:var(--text); font-size:15px; }
+#orbit-settings-note { color:var(--muted); line-height:1.65; }
 #conversation > [part="shell"] { flex:1; min-width:0; min-height:0; }
 #conversation [part="header"] { color:var(--text); background:var(--chrome-0); border-color:var(--line-soft); }
 #conversation [part="header"] :is(.status,[part="provider-actions"]) { display:none; }
@@ -163,11 +170,8 @@ button:hover:not(:disabled) { background:var(--chrome-3); color:var(--text); }
 /* The mix inspector stays readable when the engine locks its inputs. */
 .track-effects-panel { background: var(--chrome-1); border-color: var(--line); }
 .track-effects-panel .mix-panel-header { background: var(--chrome-0); }
-.mix-panel-context { color: var(--muted); padding-inline-end: 10px; border-inline-end: 1px solid var(--line); }
-.mix-track-controls { background: var(--chrome-0); }
-.mix-effects > h3 { font-size: 13px; }
 .track-effects-panel :is(label, output) { font: inherit; letter-spacing: normal; text-transform: none; }
-.track-effects-panel :is(button, input:not([type="range"]), select) {
+.track-effects-panel :where(button, input:not([type="range"]), select) {
   border: 1px solid var(--line); border-radius: var(--control-radius); min-height: 30px;
 }
 .track-effects-panel :is(input:not([type="range"]), select) { background: var(--slot); color: var(--text); }
@@ -176,13 +180,16 @@ button:hover:not(:disabled) { background:var(--chrome-3); color:var(--text); }
 }
 .track-effects-panel button[aria-pressed="true"]:disabled { color: #21553f; background: var(--primary-surface); }
 .mix-range output { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); }
-.mix-effect { padding-block: 4px; align-items: baseline; }
+.mix-effect { padding-block: 4px; align-items: start; }
 .mix-effect summary { font-weight: 550; }
 .mix-effect summary::marker { color: var(--muted); }
 .mix-effect summary:hover { color: var(--accent); }
 .mix-effect-settings { padding: 10px 8px; background: var(--chrome-0); }
 .editor-tools :is(select,button), .editor-actions button { border-radius: var(--control-radius); }
-.editor-tools select { color: var(--text); background: var(--slot); border-color: var(--line); }
+.editor-tools select, .roll-tool-menu select { color: var(--text); background: var(--slot); border-color: var(--line); }
+.roll-tool-menu select { min-width: 108px; padding-inline: 9px; }
+.roll-tool-menu select:enabled:is(:hover,:focus-visible,:open) { border-color: var(--accent); }
+.roll-tool-menu select:disabled { opacity: 1; color: var(--muted); background: var(--chrome-2); }
 .center-workspace { scrollbar-color: #aab9ae var(--chrome-0); }
 @media (max-width: 1080px) {
   .project-save-state:not([data-failed="true"]) { max-width: 12ch; overflow: hidden; text-overflow: ellipsis; }

@@ -47,10 +47,13 @@ class Element {
     this.dataset = {};
     this.attrs = {};
     this.events = {};
+    this.style = {setProperty:(key,value)=>{ this.style[key]=value; }};
     this.children = [];
     this.value = "";
   }
   append(...nodes) { this.children.push(...nodes); }
+  get valueAsNumber() { return Number(this.value); }
+  toggleAttribute(key,on) { if (on) this.attrs[key]=""; else delete this.attrs[key]; }
   replaceChildren(...nodes) { this.children = nodes; }
   setAttribute(key, value) { this.attrs[key] = value; }
   addEventListener(type, fn) { this.events[type] = fn; }
@@ -97,6 +100,7 @@ masterLink.onclick();
 assert.equal(openMaster,1);
 volume.value = "0.45";
 volume.emit("input");
+assert.equal(volume.style["--mix-value"],"30%");
 target = { ...target, track:{...a,volume:0.95} };
 controller.render();
 assert.equal(root.find(node => node.attrs["aria-label"] === "音量"),volume);
@@ -110,7 +114,7 @@ await flush();
 gate = null;
 assert.deepEqual(submitted[0],["routes.set_state",{ track_id:"a",state:{volume:0.45} }]);
 
-const details = root.find(node => node.tag === "details");
+const details = root.find(node => node.className === "mix-effect-details");
 details.open = true;
 const preset = root.find(node => node.attrs["aria-label"] === "三段均衡预设");
 preset.value = "bright";
@@ -119,7 +123,7 @@ await flush();
 assert.deepEqual(submitted[1],["effects.set_state",{track_id:"a",...effectPresetPatch("eq","bright")}]);
 assert.equal(submitted.length,2,"a preset is one command");
 assert.equal(countEnabledEffects(target.track),1);
-assert.equal(root.find(node => node.tag === "details"),details);
+assert.equal(root.find(node => node.className === "mix-effect-details"),details);
 assert.ok(details.open);
 target = { key:"project-a:1:2",track:b };
 controller.render();

@@ -1,7 +1,14 @@
 import { trackSoundLabel } from "../audio/instrument-catalog.js";
 import { t } from "../../shared/i18n.js";
 
-export function createTrackHeader({ track, index, selected, active, manual, effects, select, openSound, openMenu, toggle }) {
+export function syncRecordButton(button,on) {
+  if (button.getAttribute("aria-pressed") === String(on)) return;
+  button.title = t(on ? "recordStop" : "recordStart") + " · " + button.dataset.trackName;
+  button.setAttribute("aria-label",button.title);
+  button.setAttribute("aria-pressed",String(on));
+}
+
+export function createTrackHeader({ track, index, selected, active, manual, recording=false, effects, select, openSound, openMenu, toggle }) {
   const header = document.createElement("header");
   header.className = "arrangement-track-head";
   const identity = document.createElement("button");
@@ -20,6 +27,15 @@ export function createTrackHeader({ track, index, selected, active, manual, effe
   levels.append(node("i",""));
   identity.append(number,text);
   const controls = node("div","track-head-controls");
+  const record = node("button","track-record");
+  record.type = "button";
+  record.dataset.control = "record";
+  record.dataset.recordTrack = track.track_id;
+  record.dataset.trackName = name;
+  record.hidden = !manual;
+  syncRecordButton(record,recording);
+  record.onclick = () => void toggle("record");
+  controls.append(record);
   for (const [key,title] of [["mute",t("trackMute")],["solo",t("trackSolo")]]) {
     const button = node("button","track-mix-toggle",title);
     button.type = "button";
@@ -40,23 +56,13 @@ export function createTrackHeader({ track, index, selected, active, manual, effe
   sound.title = t("sound") + (effects ? " · FX " + effects : "");
   sound.setAttribute("aria-label",`${t("sound")}：${name}`);
   sound.onclick = openSound;
-  const more = node("button","track-more");
-  more.type = "button";
-  more.hidden = !manual;
-  more.dataset.control = "track-menu";
-  more.setAttribute("aria-label",`轨道操作：${name}`);
-  more.setAttribute("aria-haspopup","menu");
-  more.title = [track.arm ? "录音已预备" : "", track.monitor ? "输入监听已开启" : ""].filter(Boolean).join(" · ") || "轨道操作";
-  if (track.arm || track.monitor) more.dataset.attention = track.arm ? "record" : "monitor";
-  more.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="3" cy="8" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="13" cy="8" r="1"/></svg>';
-  more.onclick = event => openMenu(event,more);
   identity.onclick = select;
   identity.addEventListener("keydown",event=>{
-    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+    if (manual && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
       openMenu(event,identity);
     }
   });
-  controls.append(sound,more);
+  controls.append(sound);
   header.append(identity,controls,levels);
   updateTrackHeader(header,{active,selected});
   return header;

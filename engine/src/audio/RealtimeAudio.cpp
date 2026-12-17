@@ -8,6 +8,7 @@
 
 #include "../audio/DeviceSettings.h"
 #include "NoteSchedule.h"
+#include "../core/SplitNotes.h"
 #include "../core/TimelineMap.h"
 #include "../core/ProjectTiming.h"
 #include "../protocol/JsonUtils.h"
@@ -77,15 +78,8 @@ void ReidomEngine::rebuildAudioSnapshot() {
         const auto voice = voiceForInstrument(track.instrument, track.role);
         if (renderTrack.audible) {
             reidom::audio::readMidiPlayback(renderTrack, track.midiEvents);
-            for (const auto& clip : project_.clips) {
-                if (clip.trackId != track.id)
-                    continue;
-                const auto clipEnd = clip.start + clip.duration;
-                for (const auto& note : clip.notes) {
-                    const auto start = std::max(note.start,clip.start);
-                    const auto end = std::min(note.start + note.duration,clipEnd);
-                    if (end <= start)
-                        continue;
+            forEachSoundingNote(project_,track.id,
+                [&](const Note& note, const Clip& clip, double start, double end, double clipEnd) {
                     renderTrack.notes.push_back({
                         start,
                         end,
@@ -99,8 +93,7 @@ void ReidomEngine::rebuildAudioSnapshot() {
                     renderTrack.notes.back().velocity=note.velocity;
                     renderTrack.notes.back().performance = note.performance;
                     renderTrack.notes.back().sourceClip = clip.id;
-                }
-            }
+                });
         }
         std::stable_sort(renderTrack.notes.begin(),renderTrack.notes.end(),[](const auto& a,const auto& b){return a.startBeat<b.startBeat;});
         reidom::audio::prepareMidiNotes(renderTrack,next->timeline);

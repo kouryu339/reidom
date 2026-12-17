@@ -119,6 +119,61 @@ if (process.argv.includes("--native")) {
     assert.equal(opened.tempo_map[0].bpm,120);
     assert.equal(opened.time_signatures[0].numerator,3);
     assert.equal(opened.markers.length,1);
+    const song=(await ok({method:"project.export_json"})).project;
+    const clip=song.clips[0];
+    clip.start_beats=0;
+    clip.duration_beats=4;
+    clip.name="Piano B";
+    clip.notes=[{...clip.notes[0],start_beats:0,duration_beats:3.01,performance:{expression:[[0,.4],[1,1]]}},
+      {...clip.notes[0],note_id:"edge-left",pitch:60,start_beats:0,duration_beats:1},
+      {...clip.notes[0],note_id:"edge-right",pitch:60,start_beats:1,duration_beats:1}];
+    const reopen=async project=>{
+      await ok({method:"project.import_json",source:"test",project});
+      await ok({method:"edit.mode",source:"user",mode:"manual"});
+    };
+    await reopen(song);
+    const exportMidi=async()=> (await ok({method:"project.export_midi"})).data_base64;
+    const originalMidi=await exportMidi();
+    const render=async name=>{
+      const {readFile}=await import("node:fs/promises");
+      const path=join(directory,name+".wav");
+      const state=await snapshot();
+      let job=await ok({method:"project.render_wav",output_path:path,expected_project_id:state.project_id,
+        expected_revision:state.revision,sample_rate:44100,bit_depth:16,start_beats:0,end_beats:4,tail_seconds:0});
+      for(let i=0;i<200&&!job.complete;i++){
+        await new Promise(resolve=>setTimeout(resolve,30));
+        job=await ok({method:"render.status",job_id:job.job_id});
+      }
+      assert.equal(job.success,true,JSON.stringify(job));
+      const bytes=await readFile(path);
+      assert.ok(bytes.subarray(512).some(v=>v!==0));
+      return bytes;
+    };
+    const originalWav=await render("before");
+    const split=async(id,at)=>apply(await snapshot(),"clips.split",{clip_ids:[id],at_beats:at});
+    for(const at of [0,.01,3.99,4]) assert.equal((await split(clip.clip_id,at)).ok,false);
+    assert.equal((await split(clip.clip_id,1)).ok,true);
+    const first=(await snapshot()).clips;
+    assert.equal(first[0].notes[1].note_id,"edge-left");
+    assert.equal(first[1].notes[1].note_id,"edge-right");
+    assert.equal((await split(first[1].clip_id,3)).ok,true);
+    const cut=(await ok({method:"project.export_json"})).project;
+    assert.deepEqual(cut.clips.map(c=>c.name),["Piano B","Piano B","Piano B"]);
+    assert.ok(Math.abs(cut.clips[2].notes[0].duration_beats-.01)<1e-8);
+    assert.equal(await exportMidi(),originalMidi);
+    await reopen(cut);
+    assert.equal(await exportMidi(),originalMidi);
+    assert.ok(originalWav.equals(await render("after")),"WAV changed after split and reload");
+    const tail={clip_ids:[cut.clips[2].clip_id]};
+    assert.equal((await apply(await snapshot(),"clips.move",{...tail,delta_beats:2})).ok,true);
+    assert.notEqual(await exportMidi(),originalMidi);
+    await ok({method:"history.undo"});
+    assert.equal(await exportMidi(),originalMidi);
+    assert.equal((await apply(await snapshot(),"clips.delete",tail)).ok,true);
+    assert.notEqual(await exportMidi(),originalMidi);
+    await ok({method:"history.undo"});
+    assert.equal(await exportMidi(),originalMidi);
+    console.log("PASS: split boundaries, IDs, repeated cuts, short tails, MIDI continuity, reload, movement, deletion and undo");
     console.log("PASS: native append, rollback, timing and channel preservation, undo/redo, and opening as a new project");
   } finally { await call({method:"engine.shutdown"}).catch(()=>{}); engine.kill(); }
 }

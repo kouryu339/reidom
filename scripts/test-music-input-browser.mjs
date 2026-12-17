@@ -54,7 +54,7 @@ try {
         }).toString()+")();</script>");
       await route.fulfill({contentType:"text/html",body});
     });
-    await page.addInitScript(({ chordMode, agentSetup, manualFlow, settingsFlow, soundsFlow, rangeFlow, vst3Flow, followFlow }) => {
+    await page.addInitScript(({ chordMode, agentSetup, manualFlow, settingsFlow, soundsFlow, rangeFlow, vst3Flow, followFlow, noOrbit }) => {
       const fixture = {
         project_id: "fixture-music", revision: 12, name: "音乐草稿验收", key_signature: "C major",
         tracks: ["贝斯","鼓组","吉他"].map((name,i) => ({ name, track_id:"track"+i,
@@ -99,6 +99,13 @@ try {
         models:[{uid:1001,provider_uid:1,model_id:"fixture-model"}],current_model_uid:1001} : {providers:[],models:[]};
       let callback = 0;
       const callbacks = new Map();
+      const eventHandlers = new Map();
+      window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+        unregisterListener(_event,id) {
+          callbacks.delete(eventHandlers.get(id));
+          eventHandlers.delete(id);
+        },
+      };
       let closeCallback;
       window.calls = [];
       window.studioFixture = {project:fixture, generation:4, libraryName:"Before"};
@@ -146,7 +153,19 @@ try {
                 : "请安装 Reidom Skill 并验证本机连接。\n\nSkill 目录：C:/fixture/integrations/skills/reidom" };
             case "engine_apply_command": {
               const { type, payload:change } = payload.command;
-              if ((rangeFlow || followFlow) && type === "transport.set_state" && typeof change.playing === "boolean") {
+              if (vst3Flow && type==="effects.set_state") {
+                const track=fixture.tracks.find(t=>t.track_id===change.track_id);
+                track.effects ??= {};
+                track.effects[change.effect]={enabled:change.enabled};
+                fixture.revision++;
+                return {snapshot:{ui_snapshot:{project:structuredClone(fixture),selection:editSelection}}};
+              }
+              if (vst3Flow && type==="routes.set_state") {
+                Object.assign(fixture.tracks.find(t=>t.track_id===change.track_id),change.state);
+                fixture.revision++;
+                return {snapshot:{ui_snapshot:{project:structuredClone(fixture),selection:editSelection}}};
+              }
+              if ((rangeFlow || followFlow || vst3Flow) && type === "transport.set_state" && typeof change.playing === "boolean") {
                 Object.assign(fixture.transport, change);
                 return {snapshot:{ui_snapshot:{project:structuredClone(fixture),selection:editSelection}}};
               }
@@ -186,7 +205,8 @@ try {
             case "engine_edit_mode":
               fixture.editing = { mode:payload.mode, edit_epoch:fixture.editing.edit_epoch+1 };
               return { ui_snapshot:{ project:fixture } };
-            case "get_instance_status": return { healthy:true, runtime:"mock", runtime_mode:"embedded-ai-runtime" };
+            case "get_instance_status": return noOrbit ? {healthy:false,runtime_mode:"no-orbit"} :
+              { healthy:true, runtime:"mock", runtime_mode:"embedded-ai-runtime" };
             case "ai_prepare_conversation": return { conversation_id:"conv_fixture" };
             case "ai_runtime_snapshot": return { conversation_state:"waiting", revision:1, records:[] };
             case "ai_conversation_history": return { items:[
@@ -227,16 +247,35 @@ try {
             case "ai_send_message": return { accepted:true, command_id:"sent-test" };
             case "plugin:event|listen":
               if (payload.event === "tauri://close-requested") closeCallback = payload.handler;
-              return ++callback;
+              eventHandlers.set(++callback,payload.handler);
+              return callback;
             default: return {};
           }
         } };
     }, { chordMode:process.env.REIDOM_CHORD_ONLY || "", agentSetup:Boolean(process.env.REIDOM_AGENT_ONLY),
       followFlow:Boolean(process.env.REIDOM_FOLLOW_ONLY),
+      noOrbit:Boolean(process.env.REIDOM_NO_ORBIT_ONLY),
       manualFlow:Boolean(process.env.REIDOM_MANUAL_FLOW_ONLY || process.env.REIDOM_SOUNDS_ONLY),
       settingsFlow:Boolean(process.env.REIDOM_SETTINGS_ONLY), soundsFlow:Boolean(process.env.REIDOM_SOUNDS_ONLY),
       rangeFlow:Boolean(process.env.REIDOM_RANGE_ONLY), vst3Flow:Boolean(process.env.REIDOM_VST3_UI_ONLY) });
     await page.goto(`http://127.0.0.1:${http.address().port}`);
+    if (process.env.REIDOM_NO_ORBIT_ONLY) {
+      await page.locator("#without-orbit").waitFor();
+      assert.equal(await page.locator("#without-orbit strong").textContent(),"无 Orbit 模式");
+      assert.equal(await page.locator("#conversation").isVisible(),false);
+      await page.locator("#system-settings").click();
+      await page.locator("#orbit-settings-note").waitFor();
+      assert.equal(await page.locator("#settings-provider-form").isVisible(),false);
+      await page.keyboard.press("Escape");
+      await page.locator('.clip[data-clip-id="clip0"]').press("Enter");
+      await page.locator("#piano-roll").waitFor();
+      await page.locator('[data-transport="play"]').first().click();
+      await page.waitForFunction(()=>window.calls.some(c=>c.payload?.command?.payload?.playing===true));
+      assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>["ai_prepare_conversation","ai_get_provider_definitions"].includes(c.command))),[]);
+      assert.deepEqual(errors,[]);
+      await page.close();
+      continue;
+    }
     if (process.env.REIDOM_FOLLOW_ONLY) {
       if (width === 1180) await page.emulateMedia({reducedMotion:"reduce"});
       const clip = page.locator('.clip[data-clip-id="clip0"]');
@@ -503,7 +542,16 @@ try {
       if (process.env.REIDOM_ROLL_TOOLBAR_CAPTURE && width === 1180)
         await page.locator(".editor-panel").screenshot({path:process.env.REIDOM_ROLL_TOOLBAR_CAPTURE});
       await guides.press("Enter");
-      await page.locator("#roll-key").waitFor();
+      const songKey = page.locator("#roll-key");
+      await songKey.waitFor();
+      assert.equal(await songKey.evaluate(node=>getComputedStyle(node).backgroundColor),"rgb(255, 255, 255)");
+      await songKey.focus();
+      await songKey.press("Alt+ArrowDown");
+      await page.locator("#roll-key:open").waitFor({timeout:2000});
+      await page.keyboard.press("Escape");
+      await page.locator("#roll-key:focus:not(:open)").waitFor({timeout:2000});
+      if (process.env.REIDOM_ROLL_TOOLBAR_CAPTURE && width === 1180)
+        await tools.locator(".roll-tool-menu:visible").screenshot({path:process.env.REIDOM_ROLL_TOOLBAR_CAPTURE+".menu.png"});
       await page.locator("#roll-reference").click();
       assert.equal(await page.locator("#roll-reference").getAttribute("aria-pressed"),"true");
       await page.keyboard.press("Escape");
@@ -596,6 +644,17 @@ try {
       const rate = page.locator("#audio-sample-rate");
       const apply = page.locator('#device-settings-form button[type="submit"]');
       await openDevice();
+      const monitor=page.locator("#record-monitor");
+      await page.locator("#settings-devices summary").last().click();
+      assert.ok(await monitor.isChecked());
+      if(width===1180 && process.env.REIDOM_VST3_CAPTURE) await page.locator("#system-settings-dialog").screenshot({path:process.env.REIDOM_VST3_CAPTURE+".monitor.png"});
+      await monitor.press("Space");
+      await apply.click();
+      await page.getByText("音频与 MIDI 设备已更新",{exact:true}).waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator("#system-settings-dialog").waitFor({state:"hidden"});
+      await openDevice();
+      assert.equal(await monitor.isChecked(),false);
       assert.equal(await output.inputValue(),"");
       assert.equal(await output.locator("option:checked").textContent(),"跟随系统默认输出");
       assert.equal(await page.locator("#device-diagnostic").textContent(),"当前输出：Fixture headphones");
@@ -802,7 +861,8 @@ try {
       await page.locator(".project-switcher").click();
       await search.waitFor();
       await page.locator(".track-identity").first().click({button:"right"});
-      await page.getByRole("menuitem",{name:"用所选内容写提示词"}).click();
+      assert.equal(await page.locator(".arrangement-context-menu").count(),0);
+      await rail.getByRole("button",{name:"助手"}).click();
       await assistant.waitFor();
       assert.match(await composer.inputValue(),/Draft stays here/);
       await selectLanguage("en");
@@ -941,11 +1001,81 @@ try {
       continue;
     }
     if (process.env.REIDOM_VST3_UI_ONLY) {
+      if (width===1180) await page.emulateMedia({reducedMotion:"reduce"});
+      page.setDefaultTimeout(5000);
       const panel=page.locator("#track-effects-panel");
       await page.locator("#edit-mode").click();
       await page.locator('#app-shell[data-edit-mode="manual"]').waitFor();
+      const identity=rows.first().locator(".track-identity");
+      const dots=rows.locator(".track-record");
+      await dots.first().press("Enter");
+      await rows.first().locator('.track-record[aria-pressed="true"]').waitFor();
+      assert.equal(await dots.first().evaluate(b=>getComputedStyle(b,"::before").animationName),width===1180?"none":"record-pulse");
+      if(process.env.REIDOM_VST3_CAPTURE) await rows.first().locator("header").screenshot({path:process.env.REIDOM_VST3_CAPTURE+".record.png"});
+      const ruler=await page.locator("#timeline-viewport").boundingBox();
+      await page.mouse.move(ruler.x+16,ruler.y+12);
+      await page.mouse.down();
+      await page.mouse.move(ruler.x+72,ruler.y+12,{steps:6});
+      await page.mouse.up();
+      await page.waitForFunction(()=>window.calls.some(call=>call.payload?.command?.payload?.position_beats===2.25));
+      await page.waitForTimeout(180);
+      assert.equal(await dots.first().getAttribute("aria-pressed"),"true");
+      await dots.nth(1).click();
+      await rows.nth(1).locator('.track-record[aria-pressed="true"]').waitFor();
+      assert.equal(await rows.locator('.track-record[aria-pressed="true"]').count(),1);
+      await dots.nth(1).click();
+      await rows.locator('.track-record[aria-pressed="true"]').waitFor({state:"hidden"});
+      assert.equal(await page.locator(".track-more").count(),0);
+      await identity.press("Shift+F10");
+      const menu=page.locator(".arrangement-context-menu");
+      await menu.waitFor();
+      assert.deepEqual(await menu.locator("button").allTextContents(),["删除轨道"]);
+      await page.keyboard.press("Escape");
+      await menu.waitFor({state:"detached"});
+      await rows.first().locator(".clip").click({button:"right"});
+      await menu.waitFor();
+      assert.ok((await menu.textContent()).includes("复制"));
+      await page.keyboard.press("Escape");
       await rows.first().getByRole("button",{name:"打开轨道声音：贝斯"}).click();
       await panel.waitFor();
+      const tab=name=>panel.locator(".mix-tabs").getByRole("button",{name,exact:true});
+      assert.deepEqual(await panel.locator(".mix-tabs button").allTextContents(),["混音","效果器"]);
+      const sourceButton=panel.locator(".mix-instrument");
+      await sourceButton.locator(".mix-icon").click();
+      await page.locator("dialog.sound-picker").waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator("dialog.sound-picker").waitFor({state:"detached"});
+      await page.waitForFunction(()=>document.activeElement?.classList.contains("mix-instrument"));
+      const knob=panel.getByRole("slider",{name:"声像",exact:true});
+      const box=await knob.boundingBox();
+      await page.mouse.move(box.x+35,box.y+35);
+      await page.mouse.down();
+      await page.mouse.move(box.x+35,box.y+15,{steps:4});
+      await page.mouse.up();
+      assert.equal(await knob.inputValue(),"0.2");
+      await knob.hover();
+      await page.mouse.wheel(0,-100);
+      await page.waitForFunction(()=>document.querySelectorAll(".dial-face input")[1].value==="0.21");
+      await knob.dblclick();
+      assert.equal(await knob.inputValue(),"0");
+      await panel.locator(".dial-readout").last().click();
+      const pan=panel.getByLabel("声像百分比");
+      await pan.fill("-25");
+      await pan.press("Enter");
+      assert.equal(await knob.inputValue(),"-0.25");
+      await panel.locator(".mix-add").click();
+      const fx = panel.locator(".mix-effect").first();
+      const before = await fx.locator("button.mix-switch").getAttribute("aria-pressed");
+      await fx.locator("summary").press("Enter");
+      await fx.locator(".mix-effect-settings").waitFor();
+      assert.equal(await fx.locator("button.mix-switch").getAttribute("aria-pressed"),before);
+      await fx.locator("summary").press("Enter");
+      await fx.locator("button.mix-switch").click();
+      await panel.locator(".mix-effect").last().locator(".mix-switch").click();
+      await tab("混音").click();
+      assert.equal(await panel.locator(".mix-device:visible").count(),2);
+      await panel.locator(".track-effects-body").evaluate(el=>el.scrollTop=0);
+      if (process.env.REIDOM_VST3_CAPTURE) await panel.screenshot({path:process.env.REIDOM_VST3_CAPTURE+"."+width+".png",animations:"disabled"});
       await panel.getByRole("button",{name:"添加乐器…",exact:true}).click();
       const chooser=page.getByRole("dialog",{name:"选择 VST3 乐器"});
       await chooser.getByRole("button",{name:"选择插件文件"}).click();
@@ -954,11 +1084,21 @@ try {
       await chooser.getByRole("button",{name:"连接",exact:true}).click();
       await chooser.waitFor({state:"hidden"});
       await panel.getByText("Fixture Synth",{exact:true}).waitFor();
+      const manage = panel.locator(".vst3-instrument-source summary");
+      const remove = panel.getByRole("button",{name:"移除",exact:true});
+      assert.equal(await remove.isVisible(),false);
+      await manage.press("Enter");
+      await remove.waitFor();
+      await manage.press("Enter");
+      await panel.locator(".track-effects-body").evaluate(el=>el.scrollTop=0);
       await panel.getByRole("button",{name:"使用备用音源",exact:true}).click();
       await panel.getByRole("button",{name:"启用插件",exact:true}).waitFor();
-      assert.ok(await panel.getByRole("button",{name:"添加效果器…",exact:true}).isVisible());
       if (process.env.REIDOM_VST3_CAPTURE && width===1180)
         await panel.screenshot({path:process.env.REIDOM_VST3_CAPTURE});
+      await panel.locator(".mix-device").first().click();
+      await fx.locator(".mix-effect-settings").waitFor();
+      assert.ok(await panel.getByRole("button",{name:"添加效果器…",exact:true}).isVisible());
+      if(width===1180 && process.env.REIDOM_VST3_CAPTURE) await panel.screenshot({path:process.env.REIDOM_VST3_CAPTURE+".fx.png",animations:"disabled"});
       assert.deepEqual(errors,[]);
       await page.close();
       continue;
@@ -1030,7 +1170,8 @@ try {
     assert.ok(await inspector.evaluate(el=>el.scrollWidth <= el.clientWidth));
     if (process.env.REIDOM_DESK_CAPTURE && width === 1920)
       await page.screenshot({ path:process.env.REIDOM_DESK_CAPTURE });
-    await inspector.locator("summary").first().click();
+    await inspector.locator(".mix-add").click();
+    await inspector.locator(".mix-effect summary").first().click();
     await inspector.locator("details[open] select").first().waitFor();
     await inspector.locator("[data-close-track-effects]").click();
     await page.locator("#edit-mode").click();
@@ -1079,33 +1220,19 @@ try {
     await page.locator("#conversation [data-tone=history]").click();
     const history = page.locator('#conversation [part="history-panel"]');
     await history.getByText("上一版草稿").waitFor();
-    assert.equal(await history.evaluate(node => getComputedStyle(node).backgroundColor), "rgb(255, 254, 250)");
+    assert.equal(await history.evaluate(node => getComputedStyle(node).backgroundColor), "rgb(255, 255, 255)");
     const historyRows = history.locator(".history-item");
     assert.equal(await historyRows.nth(0).evaluate(node => getComputedStyle(node).backgroundColor), "rgb(228, 240, 231)");
     await historyRows.nth(1).hover();
-    await page.waitForFunction(node => getComputedStyle(node).backgroundColor === "rgb(232, 237, 228)",
+    await page.waitForFunction(node => getComputedStyle(node).backgroundColor === "rgb(237, 240, 239)",
       await historyRows.nth(1).elementHandle());
     if (process.env.REIDOM_HISTORY_TEST_CAPTURE && width === 1440)
       await page.screenshot({ path:process.env.REIDOM_HISTORY_TEST_CAPTURE });
     await page.locator("#conversation [data-tone=history]").click();
     await history.waitFor({ state:"detached" });
     const track = index => rows.nth(index).locator(".track-identity");
-    const use = page.getByRole("menuitem", { name:"用所选内容写提示词" });
-    await track(0).click({ modifiers:["Control"] });
-    await track(1).click({ modifiers:["Control"] });
-    await track(0).click({ button:"right" });
-    assert.equal(await page.getByRole("menuitem", { name:/删除/ }).count(), 0);
-    await page.locator(".arrangement-context-menu:popover-open").waitFor();
-    await use.click();
-    assert.match(await page.locator(".music-chip").first().textContent(), /贝斯 \+ 鼓组/);
-
-    await track(2).click({ button:"right" });
-    await page.getByRole("menuitem", { name:"选择要引用的音乐…" }).click();
-    const choice = page.getByRole("dialog", { name:"选择要引用的音乐" });
-    await choice.getByText("片段2", { exact:true }).click();
-    await choice.getByRole("button", { name:"生成提示词" }).click();
-    assert.match(await page.locator(".music-chip").nth(1).textContent(), /鼓组 \+ 吉他/);
-    await page.locator(".music-chip").nth(1).locator("button").last().click();
+    await track(0).click({button:"right"});
+    assert.equal(await page.locator(".arrangement-context-menu").count(),0);
 
     const plus = page.locator("#conversation [data-composer-add]");
     // Clip the sidebar to the trigger's strip. The menu still has to be
@@ -1141,7 +1268,7 @@ try {
     if (process.env.MUSIC_TEST_CAPTURE && width === 1440) await page.screenshot({ path:process.env.MUSIC_TEST_CAPTURE });
     await draft.getByRole("button", { name:"暂停",exact:true }).click();
     await draft.getByRole("button", { name:"引用到对话" }).click();
-    assert.equal(await page.locator(".music-chip").count(), 2);
+    assert.equal(await page.locator(".music-chip").count(), 1);
 
     await page.locator(".music-chip").last().locator("button").first().click();
     draft=page.getByRole("dialog",{name:"音乐草稿"}); canvas=draft.locator("canvas");
@@ -1151,20 +1278,18 @@ try {
     await page.mouse.click(canvasBox.x + 97, canvasBox.y + 68);
     await page.keyboard.up("Shift");
     await draft.getByRole("button", { name:"引用到对话" }).click();
-    assert.equal(await page.locator(".music-chip").count(), 2);
+    assert.equal(await page.locator(".music-chip").count(), 1);
 
     const field = page.locator("#conversation textarea");
-    assert.match(await field.inputValue(), /以「贝斯 \+ 鼓组/);
     await field.fill((await field.inputValue()) + "\n只在间奏使用，和弦你来配。");
     await field.press("Enter");
     await page.waitForFunction(() => window.calls.some(call => call.command === "ai_send_message"));
     const calls = await page.evaluate(() => window.calls);
     const content = calls.find(call => call.command === "ai_send_message").payload.args.content;
     const materials = JSON.parse(content.split("```json\n")[1].split("\n```")[0]).materials;
-    assert.deepEqual(materials[0].tracks.map(track => track.id), ["track0", "track1"]);
-    assert.ok(materials[1].notes.length >= 2);
-    assert.equal(materials[1].hits[0].velocity, 115);
-    assert.deepEqual(materials[1].preserve, { rhythm: true, pitch: true });
+    assert.ok(materials[0].notes.length >= 2);
+    assert.equal(materials[0].hits[0].velocity, 115);
+    assert.deepEqual(materials[0].preserve, { rhythm: true, pitch: true });
     assert.ok(!calls.some(call => ["engine_apply_command", "engine_audition"].includes(call.command)));
     await page.locator(".music-chip").first().waitFor({ state:"detached" });
     await checkReadout();
@@ -1384,6 +1509,16 @@ try {
     }
 
     async function checkRoll() {
+      const textCopy = await page.evaluate(() => {
+        const selection = window.getSelection();
+        selection.selectAllChildren(document.querySelector("#bar-readout"));
+        const data = new DataTransfer();
+        const event = new ClipboardEvent("copy",{clipboardData:data,bubbles:true,cancelable:true});
+        document.body.dispatchEvent(event);
+        selection.removeAllRanges();
+        return [event.defaultPrevented,data.types.length];
+      });
+      assert.deepEqual(textCopy,[false,0],"ordinary page selections keep the native clipboard");
       if (width === 1180) await page.emulateMedia({ reducedMotion:"reduce" });
       await rows.first().locator(".clip").press("Enter");
       const roll = page.locator("#piano-roll");
@@ -1433,6 +1568,13 @@ try {
       assert.deepEqual(await readout.locator("dd").allTextContents(),["1.1.3","1.2.4","1.25 四分拍","81"]);
       await roll.click({position:b,modifiers:["Control"]});
       await page.waitForFunction(() => document.querySelector("#roll-selection").textContent === "已选 2 个音符");
+      const copied = await roll.evaluate(canvas => {
+        const data = new DataTransfer();
+        canvas.dispatchEvent(new ClipboardEvent("copy",{clipboardData:data,bubbles:true,cancelable:true}));
+        return data.getData("text/plain");
+      });
+      assert.match(copied,/^Reidom MIDI v1 /);
+      assert.equal(copied.trim().split("\n").length,3);
       const paint = await roll.evaluate((canvas, points) => points.map(({x,y}) => {
         const ctx = canvas.getContext("2d");
         const fill = Array.from(ctx.getImageData(x,y,1,1).data.slice(0,3));
@@ -1485,7 +1627,8 @@ try {
         await page.locator(".editor-panel").screenshot({ path:process.env.REIDOM_ROLL_CAPTURE });
     }
   }
-  console.log(process.env.REIDOM_RECORD_ONLY ? "PASS: practice keyboard, undo, MIDI and playback at three desktop sizes" :
+  console.log(process.env.REIDOM_NO_ORBIT_ONLY ? "PASS: optional Orbit, settings, piano roll and playback at three desktop sizes" :
+    process.env.REIDOM_RECORD_ONLY ? "PASS: practice keyboard, undo, MIDI and playback at three desktop sizes" :
     process.env.REIDOM_SOUNDS_ONLY ? "PASS: manual source import, custom category and track assignment at three desktop sizes" :
     process.env.REIDOM_SETTINGS_ONLY ? "PASS: settings navigation, key replacement, retry, provider creation and locale at three desktop sizes" :
     process.env.REIDOM_MANUAL_FLOW_ONLY ? "PASS: first track, empty instrument lane, bar-nine clip, piano-roll entry and selected-note quantize at three desktop sizes" :
