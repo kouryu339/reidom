@@ -65,7 +65,21 @@ For a new work in the selected library, call `project_create` with its `name`, a
 
 Describe the actual change by section and instrument. Do not claim playback, audio quality, or export without evidence.
 
-## Sound selection
+## Check sections and phrases before mixing
+
+Plan form before writing clips and revisit boundaries after refining notes. Distinguish song sections (changes in function, harmony, recurring themes or texture), phrases (breaths, pickups, cadences and answers within each part), and clips (editable units). Follow meter and tempo changes. Four or eight bars are hypotheses, not cut points. For transcription verify against the recording, not model windows or gaps in one stem.
+
+For full works, write meaningful, ordered, non-overlapping sections when supported. Group each part into independently editable musical ideas; avoid both one song-long clip and fragments for every short rest. Let a pickup belong to its upcoming phrase, a held bass cross the chorus boundary and an answering guitar enter late. Leave inactive passages empty. Do not force all tracks to split together.
+
+Review both sides of transitions in context. Keep notes inside their clips; move a clip boundary or keep the phrase together rather than truncating, duplicating or retriggering a sustained note. When regrouping existing notes preserve absolute timing, durations and performance. Check for lost pickups, unintended gaps or overlaps and repeated-section variations. Flag ambiguous boundaries rather than inventing precision.
+
+## Finish the sound before delivery
+
+For a complete composition, arrangement or refined transcription, **after the last note edits and before export**, do the following in the editable project. Correct notes alone are not a finished mix. Respect raw, notes-only, local edits, export-only and explicit sound constraints; do not remix unrelated tracks.
+
+1. **Cast each part.** Inspect bindings and available presets. On CLI MCP call `list_sound_sources`; elsewhere use the host inventory if exposed, known working project bindings and supported bundled sounds. Try suitable installed sounds before settling for generic defaults. Assign the best supported match to new or placeholder tracks. Preserve intentional choices. Check register, attack, sustain, drum keys and missing packs; a fallback piano is not proof the desired preset loaded.
+2. **Balance after assigning sounds.** Set levels by musical role in the ensemble, not equal values across tracks. Keep the lead intelligible, separate kick and bass, pull back masking accompaniment and check fills at section changes. Use pan, gain automation or effects only where helpful. For reconstructions compare relative levels and space to the original mix, not normalized solo stems. Write the decisions into the project, not just a rendered file.
+3. **Verify the final revision.** Read back instruments, presets, levels and pan. When available, render or audition a sparse and a dense passage; check silent parts, clipping and masking, correct problems and recheck before exporting. Report key sound choices, mix adjustments, dependencies and anything unverified. If changes are unnecessary, explain why; if blocked, identify what remains rather than calling the mix finished.
 
 For new acoustic parts prefer a high-quality sampled preset suited to the part's register, articulation and style. Check available sounds before binding. For portable projects prefer bundled samples: starter.piano, starter.guitar, starter.bass, starter.drums, or a matching orchestral/band patch from the schema. Use a better installed preset when appropriate and disclose external dependencies. Verify key coverage (especially drum mapping), velocity response and balance. Do not assume a larger bank sounds better, replace existing bindings unasked, download sounds without permission, or claim to have listened without audio access.
 

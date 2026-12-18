@@ -2,7 +2,7 @@
 
 **一款可以自己编曲，也可以交给 AI 智能体操作的 MIDI 音乐工作站。**
 
-[English](README.md) · [下载 Windows 版](https://github.com/kouryu339/reidom/releases/tag/v0.1.6) · [CLI 与 JavaScript](docs/cli-studio.md) · [接入智能体](docs/dual-agent-integration.md)
+[English](README.md) · [下载 Windows 版](https://github.com/kouryu339/reidom/releases/tag/v0.1.7) · [CLI 与 JavaScript](docs/cli-studio.md) · [接入智能体](docs/dual-agent-integration.md)
 
 > **AI 智能体入口：[从这里开始](#agent-setup)** · [阅读 Reidom Skill](integrations/codex/skills/reidom/SKILL.md)
 >
@@ -19,12 +19,12 @@
 
 ## 选一个版本
 
-目前提供 [Windows x64 v0.1.6](https://github.com/kouryu339/reidom/releases/tag/v0.1.6)。更新包使用 Ed25519 签名，无 Windows 代码签名。首次请完整解压，之后使用根目录启动脚本。[更新说明](docs/portable-updates.md)
+目前提供 [Windows x64 v0.1.7](https://github.com/kouryu339/reidom/releases/tag/v0.1.7)。更新包使用 Ed25519 签名，无 Windows 代码签名。首次请完整解压，之后使用根目录启动脚本。[更新说明](docs/portable-updates.md)
 
 | 版本 | 适合什么场景 | 如何启动 |
 | --- | --- | --- |
-| [桌面版](https://github.com/kouryu339/reidom/releases/download/v0.1.6/Reidom-Desktop-0.1.6-windows-x64.zip) | 日常创作、管理作品、使用内置助手，或让外部智能体通过 MCP 编曲 | 双击 `Start-Reidom.cmd`。需要 WebView2，内置助手可选，运行 `Start-Reidom.cmd --install-orbit` 安装。 |
-| [CLI + Studio JS](https://github.com/kouryu339/reidom/releases/download/v0.1.6/Reidom-CLI-0.1.6-windows-x64.zip) | 独立 MCP 作品库、文件编辑、批量渲染和浏览器编曲 | 在解压目录打开 PowerShell，无需启动 Tauri 或 Orbit 服务。 |
+| [桌面版](https://github.com/kouryu339/reidom/releases/download/v0.1.7/Reidom-Desktop-0.1.7-windows-x64.zip) | 日常创作、管理作品、使用内置助手，或让外部智能体通过 MCP 编曲 | 双击 `Start-Reidom.cmd`。需要 WebView2，内置助手可选，运行 `Start-Reidom.cmd --install-orbit` 安装。 |
+| [CLI + Studio JS](https://github.com/kouryu339/reidom/releases/download/v0.1.7/Reidom-CLI-0.1.7-windows-x64.zip) | 独立 MCP 作品库、文件编辑、批量渲染和浏览器编曲 | 在解压目录打开 PowerShell，无需启动 Tauri 或 Orbit 服务。 |
 
 想直接打开截图中的曲子，把[示例工程原文件](examples/signal-bloom.reidom?raw=true)保存到 **CLI 解压目录**，文件名为 `signal-bloom.reidom`，然后运行：
 
@@ -65,7 +65,7 @@ MIDI 会新建作品，省略 `--name` 时使用不含扩展名的文件名。`.
 以下步骤仅用于**用户要求接入桌面版**的情况。阅读本文不代表用户授权安装或修改作品。
 
 1. **先检查现状。** 如果当前客户端已经提供 `reidom_status`，用 `{}` 调用。若返回 `connected: true` 且本机 Skill 已就绪，直接阅读该 Skill，跳过安装。若桌面版已安装但未启动，打开它即可。
-2. **缺少桌面版时再安装。** Windows x64 请从同一版本下载[桌面版 ZIP](https://github.com/kouryu339/reidom/releases/download/v0.1.6/Reidom-Desktop-0.1.6-windows-x64.zip) 和 [SHA256SUMS.txt](https://github.com/kouryu339/reidom/releases/download/v0.1.6/SHA256SUMS.txt)。用 `Get-FileHash -Algorithm SHA256` 核对桌面包对应的校验值，不一致就停止。将整个 ZIP 解压到新的、可长期保留的可写目录，运行 `Start-Reidom.cmd` 并保持桌面版开启。桌面版需要 WebView2，外部 MCP 无需 Orbit 或 API Key。
+2. **缺少桌面版时再安装。** Windows x64 请从同一版本下载[桌面版 ZIP](https://github.com/kouryu339/reidom/releases/download/v0.1.7/Reidom-Desktop-0.1.7-windows-x64.zip) 和 [SHA256SUMS.txt](https://github.com/kouryu339/reidom/releases/download/v0.1.7/SHA256SUMS.txt)。用 `Get-FileHash -Algorithm SHA256` 核对桌面包对应的校验值，不一致就停止。将整个 ZIP 解压到新的、可长期保留的可写目录，运行 `Start-Reidom.cmd` 并保持桌面版开启。桌面版需要 WebView2，外部 MCP 无需 Orbit 或 API Key。
 3. **安装 Reidom Skill。** 复制包含 references 的[完整目录](integrations/codex/skills/reidom)，再从 `%APPDATA%\ai.reidom.console\integrations\skills\reidom` 补入 `references/app.json`。缺少时请用户从桌面版「接入智能体」复制提示。保留本地定制；旧桌面版若只包含 MCP 指南，只取定位文件。
 4. **注册 MCP。** 从 `references/app.json` 的 `setup_path` 找到 `agent-setup.json`，用其中的 `mcp.command` 和 `mcp.args` 原样配置名为 `reidom` 的 stdio 服务。保留其他配置。已有同名服务指向别处时，先向用户确认。私有连接文件由适配器读取，不要打开它、复制令牌或向用户索要密钥。
 5. **在客户端验证。** 加载 `reidom` Skill，调用 `reidom_status`，参数为 `{}`。只有返回 `connected: true` 才算成功。注册后仍看不到工具时，报告「已注册，未验证」，请用户重载客户端或新开会话。若宿主不可达，重新打开桌面版再试。不要创建测试作品。

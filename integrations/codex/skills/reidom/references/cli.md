@@ -49,6 +49,20 @@ Use the returned clip ID for Lead, not a guessed index. Replace CLIP_ID below an
 
 Verify target track, clip, note count, pitches and timing. For further edits chain the last verified output into a new file. Select by explicit IDs, not a previous session's selection. For example, to remove a requested note use `{"type":"notes.delete","payload":{"note_ids":["NOTE_ID"]}}`. Do not assume a command exists just because the desktop has a similarly named tool. On failure inspect any existing output before retrying.
 
+## Finish sound in the file
+
+Follow the sound and balance checks in SKILL.md. For example, chain these separate command files through `apply` with a real track ID and values appropriate to the part, not fixed defaults:
+
+```json
+{"type":"tracks.set_instrument","payload":{"track_id":"TRACK_ID","instrument":"starter.guitar"}}
+```
+
+```json
+{"type":"routes.set_state","payload":{"track_id":"TRACK_ID","state":{"volume":0.72,"pan":-0.15}}}
+```
+
+For mix-only changes skip the instrument command. Inspect the last output and render that version for verification when possible. Do not switch a file task to a library just to discover presets.
+
 ## Deliver files or a browser view
 
 Run requested exports against the last verified project file, using fresh destinations. Do not deliver MIDI or a PDF instead of the project. For PDF, open the saved project in Desktop and use score export; the file CLI has no PDF command.
