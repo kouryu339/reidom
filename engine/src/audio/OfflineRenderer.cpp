@@ -173,14 +173,17 @@ void renderToFile(std::stop_token stop, std::shared_ptr<RenderJob> job,
                     const auto &note = track.notes[index];
                     const auto noteStart =
                         static_cast<int64_t>(std::ceil((note.startSeconds - from) * options.sampleRate));
+                    if(note.startBeat>=options.endBeat) continue;
+                    const auto audibleEnd=note.endSeconds<=to+1e-9
+                        ? note.endSeconds+note.releaseSeconds : to;
                     const auto noteEnd = static_cast<int64_t>(
-                        std::ceil((std::min(note.endSeconds,to) - from) * options.sampleRate));
+                        std::ceil((audibleEnd - from) * options.sampleRate));
                     const auto begin = std::max(offset, noteStart),
                                end = std::min(offset + count, noteEnd);
                     for (auto frame = begin; frame < end; ++frame) {
                         const auto index = static_cast<int>(frame - offset);
                         const auto beat = beats[static_cast<std::size_t>(index)];
-                        if (beat < note.startBeat || beat >= note.endBeat || beat >= options.endBeat)
+                        if (beat < note.startBeat || beat >= note.audibleEndBeat || frame>=frames)
                             continue;
                         const auto value = noteSample(track, note, beat, from + static_cast<double>(frame) / options.sampleRate, oscillator);
                         scratch.addSample(
@@ -301,7 +304,7 @@ juce::var ReidomEngine::renderWav(const juce::var &request) {
         for (std::size_t i = 0; i < snapshot->tracks.size(); ++i) {
             const auto& track = snapshot->tracks[i];
             if (!track.audible || !std::ranges::any_of(track.notes, [&](const auto& note) {
-                    return note.startBeat < options.endBeat && note.endBeat > options.startBeat;
+                    return note.startBeat < options.endBeat && note.audibleEndBeat > options.startBeat;
                 })) continue;
             const auto* source = findTrack(track.id);
             auto name = source == nullptr ? juce::String{} : juce::File::createLegalFileName(source->name).trim().substring(0, 48);

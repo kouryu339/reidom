@@ -99,7 +99,8 @@ void ReidomEngine::rebuildAudioSnapshot() {
         reidom::audio::prepareMidiNotes(renderTrack,next->timeline);
         double latestEnd = 0;
         for (const auto& note : renderTrack.notes) {
-            latestEnd=std::max(latestEnd,note.endBeat); renderTrack.noteEndPrefix.push_back(latestEnd);
+            latestEnd=std::max(latestEnd,note.audibleEndBeat); renderTrack.noteEndPrefix.push_back(latestEnd);
+            if(note.releaseSeconds>0) next->releaseEndBeat=std::max(next->releaseEndBeat,note.audibleEndBeat);
         }
         next->tracks.push_back(std::move(renderTrack));
     }
@@ -210,7 +211,10 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
     const auto preview = previewNote_.load();
     const auto wallTime = juce::Time::getMillisecondCounterHiRes() * 0.001;
     const auto previewActive = preview && wallTime < preview->started + preview->duration;
-    const auto hasSource=playing_.load() || (liveNotes && !liveNotes->empty()) || previewActive;
+    const bool liveActive=liveNotes && std::ranges::any_of(*liveNotes,[&](auto& key){
+        return !key.released || key.silentAt>wallTime;
+    });
+    const auto hasSource=playing_.load() || liveActive || previewActive;
     if(hasSource)tailRemainingSamples_=snapshot->tailSeconds*sampleRate_.load();
     else tailRemainingSamples_=std::max(0.0,tailRemainingSamples_-numSamples);
     if (!hasSource && tailRemainingSamples_<=0) {
@@ -258,7 +262,7 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
         windows[i]=reidom::audio::noteWindow(snapshot->tracks[i].notes,snapshot->tracks[i].noteEndPrefix,windowStart,windowEnd);
     const auto bufferStartSeconds = juce::Time::getMillisecondCounterHiRes() * 0.001;
     for (int sample = 0; sample < numSamples; ++sample) {
-        const auto playbackEnd = snapshot->loop ? snapshot->loopEndBeat : snapshot->endBeat;
+        const auto playbackEnd = snapshot->loop ? snapshot->loopEndBeat : std::max(snapshot->endBeat,snapshot->releaseEndBeat);
         if (playing_.load() && beat >= playbackEnd && (snapshot->loop || !recording_.load())) {
             if (snapshot->loop) {
                 beat = snapshot->loopStartBeat;
@@ -295,7 +299,7 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
                         }
                     }
                     if (liveNotes) for (const auto& note:*liveNotes)
-                        if (note.trackId==track.id)
+                        if (!note.released && note.trackId==track.id)
                             instrument->note(note.channel,note.pitch,note.velocity,
                                 (uint64_t{1}<<62) | static_cast<uint64_t>(note.startedSeconds*1000000.0));
                     if (previewActive && preview->trackId==track.id && nowSeconds>=preview->started)
@@ -311,7 +315,7 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
                 const auto [first,last] = windows[trackIndex];
                 for (auto index=first;index<last;++index) {
                     const auto& note=track.notes[index];
-                    if (beat < note.startBeat || beat >= note.endBeat)
+                    if (beat < note.startBeat || beat >= note.audibleEndBeat)
                         continue;
                     const auto value = reidom::audio::noteSample(track, note, beat, seconds, oscillator);
                     trackLeft += static_cast<float>(
@@ -325,14 +329,15 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
                     trackRight *= gain;
                 }
             }
-            if (liveNotes) {
+            if (liveActive) {
                 for (const auto& note : *liveNotes) {
-                    if (note.trackId != track.id)
+                    if (note.trackId != track.id || (note.released && (!track.soundFont.bank || note.silentAt<=nowSeconds)))
                         continue;
                     const auto elapsed = std::max(0.0, nowSeconds - note.startedSeconds);
                     const auto& sampler = reidom::audio::voiceSample(track.sampler,track.drumSamples,note.pitch);
                     const auto source = track.soundFont.bank
-                        ? reidom::audio::soundFontVoice(track.soundFont,note.pitch,note.velocity,elapsed,elapsed+1.0,elapsed)
+                        ? reidom::audio::soundFontVoice(track.soundFont,note.pitch,note.velocity,elapsed,
+                            note.released ? note.released-note.startedSeconds : elapsed+1.0,elapsed,note.legato)
                         : sampler.source
                         ? reidom::audio::sampleVoice(sampler,note.pitch,elapsed,elapsed+1.0,elapsed)
                         : oscillator(note.voice,note.pitch,elapsed,elapsed+1.0);

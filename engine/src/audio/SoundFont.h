@@ -27,7 +27,8 @@ std::size_t soundFontBytes(const SoundFont&) noexcept;
 std::size_t soundFontMemory(const SoundFont&) noexcept;
 juce::String soundFontKeyMap(const SoundFont&);
 std::pair<int,int> soundFontPreviewNote(const SoundFont&) noexcept;
+double soundFontRelease(const SoundFont&, int pitch, int velocity, bool legato) noexcept;
 double soundFontVoice(const SoundFont&, int pitch, int velocity, double elapsed,
-                      double duration, double phaseTime) noexcept;
+                      double duration, double phaseTime, bool legato=false) noexcept;
 
 } // namespace reidom::audio

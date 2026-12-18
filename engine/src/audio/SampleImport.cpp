@@ -114,9 +114,56 @@ struct Source {
     }
 };
 
+String mapText(const Block& doc) {
+    if(!doc.getSize() || std::memchr(doc.getData(),0,doc.getSize()) ||
+       !juce::CharPointer_UTF8::isValidString(static_cast<const char*>(doc.getData()),static_cast<int>(doc.getSize())))
+        throw String("Expected a UTF-8 sample map");
+    return String::createStringFromData(doc.getData(),static_cast<int>(doc.getSize()));
+}
+
+// Textual inclusion: headers and their inherited opcodes survive file boundaries.
+struct SfzIncludes {
+    Source& source;
+    juce::StringArray stack;
+    size_t remaining=1024*1024;
+    int files=0;
+    Stream expanded;
+
+    void append(const String& path,const Block& doc) {
+        if(stack.contains(path,true)) throw String("Recursive SFZ include: ")+path;
+        if(++files>256 || stack.size()>=16 || doc.getSize()>remaining)
+            throw String("SFZ include limit exceeded (16 levels, 256 files, 1 MiB)");
+        remaining-=doc.getSize();
+        stack.add(path);
+        const auto dir=path.substring(0,path.lastIndexOfChar('/')+1);
+        for(const auto& line:juce::StringArray::fromLines(mapText(doc))) {
+            auto directive=line.upToFirstOccurrenceOf("//",false,false).trim();
+            if(!directive.startsWith("#include")) {
+                expanded<<line<<'\n';
+                continue;
+            }
+            auto arg=directive.substring(8).trim();
+            if(!arg.startsWithChar('"') || !arg.endsWithChar('"') || arg.length()<3 ||
+               arg.substring(1,arg.length()-1).containsChar('"'))
+                throw String("Expected #include with a double-quoted relative filename");
+            auto child=dir+relative(arg.unquoted());
+            if(!juce::File::createFileWithoutCheckingPath(child).hasFileExtension("sfz;sfzh;inc;txt"))
+                throw String("Unsupported SFZ include file: ")+child;
+            append(child,source.read(child,remaining));
+        }
+        stack.remove(stack.size()-1);
+    }
+};
+
 Block bank(const String& title, const Zones& zones, Source& source, const Block* raw) {
     if(zones.empty() || zones.size()>4096) throw String("Expected 1 to 4096 sample regions");
     Stream pcm,shdr,ibag,igen,phdr,pbag,pgen,inst;
+    // Optional Reidom region metadata, indexed by sample header. Included
+    // in the content hash so different articulations never alias a bank.
+    Stream articulations;
+    const bool extended=std::ranges::any_of(zones,[](const Zone& z){
+        return z.trigger!=Trigger::attack || z.release>=0;
+    });
     std::map<String,Sample> cache;
     auto gen=[&](int op,int v){ igen.writeShort(static_cast<short>(op)); igen.writeShort(static_cast<short>(v)); };
     auto bag=[&] {
@@ -167,7 +214,11 @@ Block bank(const String& title, const Zones& zones, Source& source, const Block*
         if(z.attack>0) gen(34,static_cast<int>(1200*std::log2(std::max(0.001,z.attack))));
         if(z.db<headroom) gen(48,juce::roundToInt(10*(headroom-z.db)));
         if(z.tune) {gen(51,z.tune/100);gen(52,z.tune%100);}
-        if(end) gen(54,1);
+        if(end) gen(54,z.sustainLoop && z.release>=0 ? 3 : 1);
+        if(extended) {
+            articulations.writeInt(static_cast<int>(z.trigger));
+            articulations.writeInt(z.release<0 ? -1 : juce::roundToInt(z.release*1000000));
+        }
         if(z.scale!=100) gen(56,z.scale);
         gen(53,index++);
     }
@@ -186,6 +237,7 @@ Block bank(const String& title, const Zones& zones, Source& source, const Block*
     chunk(pdta,"inst",inst); chunk(pdta,"ibag",ibag); chunk(pdta,"imod",mod); chunk(pdta,"igen",igen); chunk(pdta,"shdr",shdr);
     out.write("RIFF",4); out.writeInt(0); out.write("sfbk",4);
     chunk(out,"LIST",info); chunk(out,"LIST",sdta); chunk(out,"LIST",pdta);
+    if(extended) chunk(out,"rSF1",articulations);
     out.setPosition(4); out.writeInt(static_cast<int>(out.getDataSize()-8));
     return out.getMemoryBlock();
 }
@@ -216,12 +268,12 @@ Block convert(const juce::File& file, const Block& bytes) {
         source.prefix=mapping.substring(0,mapping.lastIndexOfChar('/')+1);
     } else if(bytes.getSize()>1024*1024) throw String("Mapping exceeds 1 MiB");
     const auto& doc=source.zip?document:bytes;
-    if(std::memchr(doc.getData(),0,doc.getSize()) ||
-       !juce::CharPointer_UTF8::isValidString(static_cast<const char*>(doc.getData()),static_cast<int>(doc.getSize())))
-        throw String("Expected a UTF-8 sample map");
-    auto text=String::createStringFromData(doc.getData(),static_cast<int>(doc.getSize()));
-    auto zones=file.hasFileExtension("sfz")?readSfz(text):readMapping(text,bitwig);
-    return bank(title,zones,source,nullptr);
+    if(file.hasFileExtension("sfz")) {
+        SfzIncludes includes{source};
+        includes.append(file.getFileName(),doc);
+        return bank(title,readSfz(includes.expanded.toUTF8()),source,nullptr);
+    }
+    return bank(title,readMapping(mapText(doc),bitwig),source,nullptr);
 }
 
 Block expandSf3(const Block& input) {

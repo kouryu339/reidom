@@ -123,4 +123,42 @@ export async function testFormats({rpc,reply,apply,root,track,clip,read}) {
   console.log("crossings",crossings);
   assert(crossings[0]>25 && crossings[1]>2.8*crossings[0] && crossings[2]===0);
   console.log("PASS: sample imports, rejected paths, key and velocity layers after source removal and reopen");
+  await writeFile(path("sub/art.sfz"),'<group> trigger=first\n<region> sample=moved.wav\n#include "joins.inc"');
+  await writeFile(path("sub/joins.inc"),'<group> trigger=legato\n<region> sample=moved.flac');
+  for(const invalid of ['#include "invalid.sfz"','#include "../outside.sfz"','#include "missing.inc"',
+    '<region> sample=moved.wav ampeg_release=-1','<region> sample=moved.wav trigger=release']) {
+    await writeFile(path("invalid.sfz"),invalid);
+    assert.equal((await reply({method:"sources.import",path:path("invalid.sfz")})).ok,false,invalid);
+  }
+  await writeFile(path("phrase.sfz"),'<global> pitch_keytrack=0 ampeg_release=0.12 loop_mode=loop_continuous loop_start=0 loop_end=8819\n#include "sub/art.sfz"');
+  await bind("phrase.sfz");
+  const probe=(await rpc({method:"project.export_json"})).project;
+  const phrase=probe.clips.find(c=>c.clip_id===clip.clip_id);
+  phrase.notes=[[0,.6],[.55,.5],[1.2,.4],[1.55,.6,2],[2.6,.5],[3.1,.5]].map(([start_beats,duration_beats,channel=1],i)=>({
+    ...phrase.notes[0],note_id:"sfz"+i,pitch:60+i,start_beats,duration_beats,channel,
+    ...(i>=4 ? {performance:{legato:true}} : {})
+  }));
+  await rpc({method:"project.import_json",source:"restore",project:probe});
+  job=await rpc({method:"project.render_wav",output_path:path("phrase.wav"),sample_rate:22050,bit_depth:16,start_beats:0,end_beats:4,tail_seconds:0});
+  for(let i=0;!job.complete && i<120;++i){
+    await delay(100);
+    job=await rpc({method:"render.status",job_id:job.job_id});
+  }
+  assert(job.success,job.error);
+  const audio=await readFile(path("phrase.wav")), startFrame=audio.indexOf("data")+8;
+  const pcm=i=>audio.readInt16LE(startFrame+4*i);
+  const tones=[.1,.92,1.34,1.93,3.32].map(b=>{
+    let count=0;
+    for(let i=Math.round(b*beat), end=i+1102;i<end;i++)
+      if(pcm(i)<0 && pcm(i+1)>=0) count++;
+    return count*20;
+  });
+  console.log("SFZ Hz",tones);
+  [220,660,220,220,660].forEach((hz,i)=>assert(Math.abs(tones[i]-hz)<=20));
+  const peaks=[.02,.09,.15].map(t=>{
+    const from=Math.round(3.6*beat+t*22050);
+    return Math.max(...Array.from({length:220},(_,i)=>Math.abs(pcm(from+i))));
+  });
+  assert(peaks[0]>peaks[1] && peaks[1]>0 && peaks[2]===0,JSON.stringify(peaks));
+  console.log("PASS: nested SFZ, first/legato, separate channels, release",peaks);
 }

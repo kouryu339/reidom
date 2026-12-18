@@ -135,6 +135,9 @@ struct RenderNote {
     reidom::audio::PerformancePtr performance{};
     reidom::audio::Gesture gesture{};
     juce::String sourceClip;
+    bool legatoTrigger=false;
+    double releaseSeconds=0;
+    double audibleEndBeat=0;
 };
 
 struct RenderTrack {
@@ -161,6 +164,7 @@ struct AudioSnapshot {
     double tailSeconds = 0.0;
     TimelineMap timeline;
     double endBeat = 4.0;
+    double releaseEndBeat = 0;
     bool loop = false;
     bool metronome = false;
     double loopStartBeat = 0.0;
@@ -204,6 +208,8 @@ struct LiveMidiNote {
     BuiltinVoice voice = BuiltinVoice::piano;
     std::uintptr_t source = 0;
     int velocity = 90;
+    bool legato=false;
+    double released=0, silentAt=0;
 };
 
 }  // namespace reidom::engine

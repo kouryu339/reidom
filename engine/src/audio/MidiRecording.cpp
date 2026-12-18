@@ -87,14 +87,25 @@ void ReidomEngine::handleIncomingMidiMessage(juce::MidiInput* input, const juce:
             if (practiceEvents_.size()<1024) practiceEvents_.push_back(event);
             else practiceOverflow_=true;
         };
-        std::erase_if(keys,[&](PracticeKey key) {
-            if (key.source!=source || key.channel!=channel || (!allOff && key.pitch!=pitch)) return false;
-            key.velocity=0; key.time=now;
-            push(key);
-            return true;
+        auto mix=practiceMix_.load();
+        for(auto& key:keys) {
+            if(key.released || key.source!=source || key.channel!=channel || (!allOff && key.pitch!=pitch)) continue;
+            auto off=key;
+            off.velocity=0; off.time=now;
+            push(off);
+            key.released=now*.001;
+            key.silentAt=key.released+(mix && !mix->plugin ? audio::soundFontRelease(mix->font,key.pitch,key.velocity,key.legato):0);
+        }
+        std::erase_if(keys,[&](const PracticeKey& key) {
+            return key.released && (key.silentAt<=now*.001 || (allOff && key.source==source && key.channel==channel));
         });
+        if(message.isNoteOn() && keys.size()>=64) {
+            auto tail=std::ranges::find_if(keys,[](auto& k){return k.released>0;});
+            if(tail!=keys.end()) keys.erase(tail);
+        }
         if (message.isNoteOn() && keys.size()<64) {
-            keys.push_back({source,channel,pitch,message.getVelocity(),now,++practiceKeyId_});
+            const bool legato=std::ranges::any_of(keys,[&](auto& k){return !k.released && k.channel==channel;});
+            keys.push_back({source,channel,pitch,message.getVelocity(),now,++practiceKeyId_,legato});
             push(keys.back());
         }
         practiceHeld_.store(std::make_shared<const std::vector<PracticeKey>>(std::move(keys)));
@@ -110,7 +121,14 @@ void ReidomEngine::handleIncomingMidiMessage(juce::MidiInput* input, const juce:
     };
     auto live = liveMidiNotes_.load();
     auto updated = live ? *live : std::vector<LiveMidiNote>{};
-    std::erase_if(updated, matches);
+    for(auto& key:updated) {
+        if(key.released || !matches(key)) continue;
+        key.released=key.silentAt=now*.001;
+        for(const auto& track:snapshot->tracks)
+            if(track.id==key.trackId && !track.instrument)
+                key.silentAt+=audio::soundFontRelease(track.soundFont,key.pitch,key.velocity,key.legato);
+    }
+    std::erase_if(updated,[&](const auto& k){return k.released && (k.silentAt<=now*.001 || (allOff && matches(k)));});
     std::erase_if(activeMidiNotes_, [&](const auto& note) {
         if (!matches(note)) return false;
         queueRecordedNote(note, nowBeat, loopLength);
@@ -118,10 +136,14 @@ void ReidomEngine::handleIncomingMidiMessage(juce::MidiInput* input, const juce:
     });
     if (message.isNoteOn()) {
         const auto receive = [&](const AudioSnapshot::RecordTarget& target, bool capture) {
-            if (target.monitor && updated.size() < 4096)
+            if (target.monitor && updated.size() < 4096) {
+                const bool legato=std::ranges::any_of(updated,[&](auto& k){
+                    return !k.released && k.channel==channel && k.trackId==target.trackId;
+                });
                 updated.push_back({target.trackId, channel, pitch, target.gain * message.getFloatVelocity(),
                     target.pan, juce::Time::getMillisecondCounterHiRes() * 0.001, target.voice, source,
-                    std::clamp(static_cast<int>(message.getVelocity()),1,127)});
+                    std::clamp(static_cast<int>(message.getVelocity()),1,127),legato});
+            }
             if (capture) {
                 if (activeMidiNotes_.size() >= 4096 || pendingMidiNotes_.size() >= kProjectNoteLimit) {
                     ++droppedMidiNotes_;

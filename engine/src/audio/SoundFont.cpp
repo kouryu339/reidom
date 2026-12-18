@@ -1,5 +1,6 @@
 #include "SoundFont.h"
 #include "BankChunks.h"
+#include "SampleImport.h"
 #include "LocalSources.h"
 #include "ReidomStarter.h"
 #include "../protocol/JsonUtils.h"
@@ -30,6 +31,12 @@ struct Region {
     int keyFirst, keyLast, velFirst, velLast;
     int root, loopMode;
     double rate, tune, scale, gain, attack, hold, decay, sustain;
+    samples::Trigger trigger=samples::Trigger::attack;
+    double release=-1;
+    bool matches(int velocity,bool legato) const noexcept {
+        return velocity>=velFirst && velocity<=velLast &&
+            (trigger==samples::Trigger::attack || (trigger==samples::Trigger::legato)==legato);
+    }
 };
 struct Preset {
     juce::String name;
@@ -107,6 +114,8 @@ bool parse(Bytes bytes, SoundFontBank& bank) {
     const Zones instruments{{chunk(hydra,"inst"),22},{chunk(hydra,"ibag"),4},{chunk(hydra,"igen"),4},20};
     const Table samples{chunk(hydra,"shdr"),46};
     if (!presets.valid() || !instruments.valid() || !samples.valid(2,8193)) return false;
+    const auto articulations=chunk(data,"rSF1");
+    if(!articulations.empty() && articulations.size()!=8*(samples.count()-1)) return false;
     const auto frameCount=static_cast<int64_t>(sample.size()/2);
     Size regions=0, keyEntries=0, visited=0;
     for (Size p=0;p+1<presets.headers.count();++p) {
@@ -151,6 +160,14 @@ bool parse(Bytes bytes, SoundFontBank& bank) {
                 preset.regions.push_back({static_cast<Size>(start),static_cast<Size>(end),
                     static_cast<Size>(std::max(int64_t{0},ls)),static_cast<Size>(std::max(int64_t{0},le)),
                     k0,k1,v0,v1,root,mode,double(rate),double(tune),double(scale),gain,secs(34),secs(35),secs(36),sustain});
+                if(!articulations.empty()) {
+                    auto& r=preset.regions.back();
+                    auto trigger=u32(articulations,s*8);
+                    auto micros=u32(articulations,s*8+4);
+                    if(trigger>2 || (micros!=0xffffffffu && micros>100000000u)) return false;
+                    r.trigger=static_cast<reidom::audio::samples::Trigger>(trigger);
+                    if(micros!=0xffffffffu) r.release=micros/1000000.;
+                }
                 for (int key=k0;key<=k1;++key) {
                     auto& list=preset.keys[static_cast<Size>(key)];
                     if (++keyEntries>131072 || list.size()>=24) return false;
@@ -402,6 +419,7 @@ std::pair<int,int> soundFontPreviewNote(const SoundFont& sound) noexcept {
     const auto preferred=preset.code>=16384 ? 36 : 60;
     int score=std::numeric_limits<int>::max(), key=preferred, velocity=90;
     for (const auto& region : preset.regions) {
+        if(region.trigger==samples::Trigger::legato) continue;
         const auto p=std::clamp(preferred,region.keyFirst,region.keyLast);
         const auto v=std::clamp(90,region.velFirst,region.velLast);
         const auto distance=std::abs(p-preferred)*128+std::abs(v-90);
@@ -410,24 +428,45 @@ std::pair<int,int> soundFontPreviewNote(const SoundFont& sound) noexcept {
     return {key,velocity};
 }
 
+double soundFontRelease(const SoundFont& sound,int pitch,int velocity,bool legato) noexcept {
+    if(!sound.bank || pitch<0 || pitch>127) return 0;
+    const auto& preset=sound.bank->presets[static_cast<Size>(sound.preset)];
+    double tail=0;
+    for(auto index:preset.keys[static_cast<Size>(pitch)]) {
+        const auto& r=preset.regions[index];
+        if(r.matches(velocity,legato)) tail=std::max(tail,r.release);
+    }
+    return tail;
+}
+
 double soundFontVoice(const SoundFont& sound, int pitch, int velocity, double elapsed,
-                      double duration, double phaseTime) noexcept {
-    if (!sound.bank || pitch<0 || pitch>127 || elapsed<0 || elapsed>=duration || phaseTime<0) return 0;
+                      double duration, double phaseTime, bool legato) noexcept {
+    if (!sound.bank || pitch<0 || pitch>127 || elapsed<0 || phaseTime<0) return 0;
     const auto& preset=sound.bank->presets[static_cast<Size>(sound.preset)];
     const auto& frames=sound.bank->frames;
     double mixed=0;
     for (const auto index : preset.keys[static_cast<Size>(pitch)]) {
         const auto& r=preset.regions[index];
-        if (velocity<r.velFirst || velocity>r.velLast) continue;
+        if (!r.matches(velocity,legato) || elapsed>=duration+std::max(0.,r.release)) continue;
         const auto rate=r.rate*std::exp2(((pitch-r.root)*r.scale+r.tune)/1200.0);
         auto position=double(r.start)+phaseTime*rate;
-        if ((r.loopMode==1 || r.loopMode==3) && position>=r.loopEnd)
+        const bool looping=r.loopMode==1 || (r.loopMode==3 && elapsed<duration);
+        if (looping && position>=r.loopEnd)
             position=r.loopStart+std::fmod(position-r.loopStart,double(r.loopEnd-r.loopStart));
+        else if(r.loopMode==3 && elapsed>=duration) {
+            const auto after=(elapsed-duration)*rate;
+            const auto atRelease=position-after;
+            if(atRelease>=r.loopEnd)
+                position=r.loopStart+std::fmod(atRelease-r.loopStart,double(r.loopEnd-r.loopStart))+after;
+        }
         if (!std::isfinite(position) || position>=r.end-1) continue;
         const auto i=static_cast<Size>(position);
-        const auto next=(r.loopMode==1 || r.loopMode==3) && i+1==r.loopEnd ? r.loopStart : i+1;
-        const auto decay=1.0-(1-r.sustain)*std::clamp((elapsed-r.attack-r.hold)/r.decay,0.0,1.0);
-        const auto envelope=std::min({1.0,elapsed/r.attack,(duration-elapsed)/0.012})*decay;
+        const auto next=looping && i+1==r.loopEnd ? r.loopStart : i+1;
+        const auto held=std::min(elapsed,duration);
+        const auto decay=1.0-(1-r.sustain)*std::clamp((held-r.attack-r.hold)/r.decay,0.0,1.0);
+        const auto fade=r.release<0 ? std::min(1.,(duration-elapsed)/.012)
+            : elapsed<=duration ? 1. : 1.-(elapsed-duration)/r.release;
+        const auto envelope=(r.release<0 ? std::min(held/r.attack,fade) : std::min(1.,held/r.attack)*fade)*decay;
         mixed+=(frames[i]+(frames[next]-frames[i])*(position-i))*r.gain*envelope/32768.0;
     }
     return std::clamp(mixed,-1.0,1.0);

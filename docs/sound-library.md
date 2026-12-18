@@ -5,7 +5,7 @@ Use **Configuration → Import local sound source…** and then **Add track → 
 | Input | What is imported |
 | --- | --- |
 | SF2 / SF3 | Existing PCM SF2 support; SF3 with individually Vorbis-compressed samples, not mixed compression. |
-| SFZ | Basic control/default_path, global, master, group and region mappings; keys (C4 = 60), velocity ranges, tuning, attenuation, attack and explicit forward loops. No includes, round robin, keyswitches, controllers or release triggers. |
+| SFZ | Basic control/default_path, global, master, group and region mappings; keys (C4 = 60), velocity ranges, tuning, attenuation, attack, release, explicit forward loops, nested includes and first/legato layers. No round robin, keyswitches, controllers or release-triggered samples. |
 | Decent Sampler | Basic groups and sample assignments from .dspreset or a ZIP .dslibrary with one preset. Extract multiple presets and select one manually. |
 | Bitwig .multisample | ZIP with multisample.xml at its root; basic key, velocity, gain, tuning and forward loop mapping. |
 | DLS / GIG | PCM wave pools and simple key/velocity regions. No compressed GIG, dimension switching or DLS articulators. |
@@ -14,6 +14,12 @@ Use **Configuration → Import local sound source…** and then **Add track → 
 | Kontakt | Load a separately installed Kontakt VST3 and select NKI/NKM inside the plug-in. No native Kontakt parser. |
 
 These are mapping imports, not emulations of sampler engines. Stereo is folded to mono. UI, scripting, effects, envelopes, pan, crossfades and sample offsets may be omitted or approximated. Check the resulting sound before relying on it. Maximum 128 MiB per input and per converted library, 1 MiB per text map, 4096 regions and 24 layers per key per preset. Use relative WAV/FLAC/AIFF paths inside the mapping folder. No URL, parent traversal or external sample links.
+
+SFZ phrasing:
+
+- Put `#include "parts/strings.sfz"` on its own line. Each include resolves from the including file; samples resolve from the main mapping and its `default_path`. Use local .sfz, .sfzh, .inc or .txt files without parent traversal. Limits including the main file: 16 levels, 256 file reads, 1 MiB of mapping text.
+- Use `trigger=first` for detached attacks and `trigger=legato` for overlapping notes on the same channel. A release tail alone does not trigger legato. The default `trigger=attack` plays in both cases. Legato requires separate regions if the sound should change.
+- `ampeg_release=0.12` fades out over 120 ms after note-off (0–100 seconds, subject to available sample data and render tail). It does not trigger a separate sample or change MIDI note lengths. Reimport the original mapping and select the new bank to replace an earlier flattened version.
 
 Example: save as keys.sfz alongside soft.wav and hard.flac:
 

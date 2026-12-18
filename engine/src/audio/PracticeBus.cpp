@@ -102,7 +102,7 @@ juce::var ReidomEngine::practice(const juce::var& req) {
     const double now=juce::Time::getMillisecondCounterHiRes()*.001;
     auto mix=std::make_shared<PracticeMix>(*old);
     mix->bpm=std::clamp(doubleProperty(req,"tempo",120),20.0,300.0);
-    std::erase_if(mix->notes,[&](const auto& n){return n.start+n.length<=now;});
+    std::erase_if(mix->notes,[&](const auto& n){return n.start+n.length+n.release<=now;});
     for (const auto& v:*list.getArray()) {
         const auto pitch=intProperty(v,"pitch",-1), vel=intProperty(v,"velocity",-1);
         const auto d=doubleProperty(v,"duration",-1), delay=doubleProperty(v,"delay",0);
@@ -126,7 +126,15 @@ juce::var ReidomEngine::practice(const juce::var& req) {
                 break;
             }
         }
-        mix->end=std::max(mix->end,n.start+n.length+(mix->plugin?.6:.01));
+    }
+    for(auto& n:mix->notes) {
+        if(n.start>=now && mix->font.bank) {
+            n.legato=std::ranges::any_of(mix->notes,[&](const auto& other){
+                return other.channel==n.channel && other.start<n.start && other.start+other.length>n.start+1e-9;
+            });
+            n.release=audio::soundFontRelease(mix->font,n.pitch,n.velocity,n.legato);
+        }
+        mix->end=std::max(mix->end,n.start+n.length+n.release+(mix->plugin?.6:.01));
     }
     publishPractice(mix);return ok({});
 }
@@ -137,7 +145,7 @@ void ReidomEngine::renderPractice(float* const* out,int channels,int count) {
     const auto wall=juce::Time::getMillisecondCounterHiRes()*.001,rate=sampleRate_.load();
     if (mix->reset!=practiceAudioReset_) { if (mix->plugin) mix->plugin->flush(); practiceAudioReset_=mix->reset; }
     const auto held=practiceLease_.load()>wall*1000 ? practiceHeld_.load() : nullptr;
-    const bool live=held && !held->empty();
+    const bool live=held && std::ranges::any_of(*held,[&](auto& k){return !k.released || k.silentAt>wall;});
     if ((!live && wall>mix->end && (!mix->plugin || wall>practiceRelease_.load())) || rate<=0 || (mix->plugin && !mix->plugin->rateMatches(rate))) {
         practiceNextSample_=0; practicePeak_.store(0,std::memory_order_relaxed); return;
     }
@@ -150,22 +158,23 @@ void ReidomEngine::renderPractice(float* const* out,int channels,int count) {
         const auto at=now+i/rate;float l=0,r=0;
         for(const auto& n:mix->notes) {
             const auto age=at-n.start;
-            if (age<0 || age>=n.length) continue;
+            if (age<0 || age>=n.length+n.release) continue;
             if (mix->plugin) mix->plugin->note(1,n.pitch,n.velocity,n.id);
             else {
                 double phase=age, gain=.17*n.velocity/127.;
                 if (n.performance) audio::applyPerformance(*n.performance,n.gesture,age,n.length,phase,gain);
                 l+=static_cast<float>(gain*(mix->font.bank ?
-                    audio::soundFontVoice(mix->font,n.pitch,n.velocity,age,n.length,phase):
+                    audio::soundFontVoice(mix->font,n.pitch,n.velocity,age,n.length,phase,n.legato):
                     oscillator(mix->voice,n.pitch,age,n.length,phase)));
             }
         }
         if (live) for (const auto& key:*held) {
             const double age=at-key.time*.001;
-            if (age<0) continue;
+            if (age<0 || (key.released && (key.silentAt<=at || mix->plugin || !mix->font.bank))) continue;
             if (mix->plugin) mix->plugin->note(key.channel,key.pitch,key.velocity,key.id | (1ULL<<62));
             else l+=static_cast<float>(.17*key.velocity/127.*(mix->font.bank ?
-                audio::soundFontVoice(mix->font,key.pitch,key.velocity,age,300.,age):
+                audio::soundFontVoice(mix->font,key.pitch,key.velocity,age,
+                    key.released ? key.released-key.time*.001 : age+1.,age,key.legato):
                 oscillator(mix->voice,key.pitch,age,300.,age)));
         }
         if (mix->plugin) { mix->plugin->tick(l,r,0,mix->bpm,true,at,true); l*=.35f; r*=.35f; }

@@ -83,10 +83,34 @@ void prepareMidiNotes(engine::RenderTrack& track, const engine::TimelineMap& tim
         previous[ch] = &note;
         chord[ch] = simultaneous;
     }
+    // A release tail or sustain pedal is not a held key. Evaluate all notes
+    // starting together against the previous group, never against each other.
+    std::array<double,16> heldUntil{};
+    for(size_t i=0;i<track.notes.size();) {
+        const double onset=track.notes[i].startBeat;
+        auto end=i;
+        while(end<track.notes.size() && track.notes[end].startBeat==onset) {
+            auto& note=track.notes[end++];
+            auto ch=static_cast<size_t>(std::clamp(note.channel-1,0,15));
+            note.legatoTrigger=heldUntil[ch]>onset+1e-9;
+            if(!track.instrument)
+                note.releaseSeconds=soundFontRelease(track.soundFont,note.pitch,note.velocity,note.legatoTrigger);
+        }
+        while(i<end) {
+            const auto& note=track.notes[i++];
+            auto& until=heldUntil[static_cast<size_t>(std::clamp(note.channel-1,0,15))];
+            until=std::max(until,note.endBeat);
+        }
+    }
+    const auto timeNote=[&](engine::RenderNote& note) {
+        note.startSeconds=timeline.secondsAt(note.startBeat);
+        note.endSeconds=timeline.secondsAt(note.endBeat);
+        note.audibleEndBeat=note.releaseSeconds>0
+            ? timeline.beatAtSeconds(note.endSeconds+note.releaseSeconds) : note.endBeat;
+    };
     if (!track.hasMidi) {
         for (auto& note : track.notes) {
-            note.startSeconds=timeline.secondsAt(note.startBeat);
-            note.endSeconds=timeline.secondsAt(note.endBeat);
+            timeNote(note);
         }
         return;
     }
@@ -129,8 +153,7 @@ void prepareMidiNotes(engine::RenderTrack& track, const engine::TimelineMap& tim
             const auto release = up == lane.pedalUp.end() ? it->clipEndBeat : *up;
             it->endBeat = std::max(it->endBeat, std::min({it->clipEndBeat, release, next}));
         }
-        it->startSeconds = timeline.secondsAt(it->startBeat);
-        it->endSeconds = timeline.secondsAt(it->endBeat);
+        timeNote(*it);
         it->phaseIntegral = pitchIntegral(lane.pitch, it->startSeconds);
         next = it->startBeat;
     }
@@ -144,7 +167,7 @@ double noteSample(const engine::RenderTrack& track, const engine::RenderNote& no
     const auto& sampler = voiceSample(track.sampler,track.drumSamples,note.pitch);
     const auto tone = [&](double phaseTime) {
         if (track.soundFont.bank)
-            return soundFontVoice(track.soundFont,note.pitch,note.velocity,elapsed,length,phaseTime);
+            return soundFontVoice(track.soundFont,note.pitch,note.velocity,elapsed,length,phaseTime,note.legatoTrigger);
         return sampler.source ? sampleVoice(sampler,note.pitch,elapsed,length,phaseTime)
                                     : oscillator(note.voice,note.pitch,elapsed,length,phaseTime);
     };

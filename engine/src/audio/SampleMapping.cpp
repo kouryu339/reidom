@@ -52,10 +52,19 @@ void opcode(Layer& l,const String& k,const String& v) {
     else if(k=="ampeg_attack") z.attack=number(v);
     else if(k=="loop_start") z.loopStart=integer(v);
     else if(k=="loop_end") z.loopEnd=integer(v)+1;
-    else if(k=="loop_mode" && (v=="loop_continuous" || v=="loop_sustain")) l.loop=true;
+    else if(k=="loop_mode" && (v=="loop_continuous" || v=="loop_sustain")) {
+        l.loop=true;
+        z.sustainLoop=v=="loop_sustain";
+    }
     else if(k=="loop_mode" && v=="no_loop") l.loop=false;
-    else if(k=="trigger" && v=="attack") return;
-    else if(k=="group_label" || k=="region_label" || k=="ampeg_release") return;
+    else if(k=="trigger" && v=="attack") z.trigger=Trigger::attack;
+    else if(k=="trigger" && v=="first") z.trigger=Trigger::first;
+    else if(k=="trigger" && v=="legato") z.trigger=Trigger::legato;
+    else if(k=="ampeg_release") {
+        z.release=number(v);
+        if(z.release<0 || z.release>maxReleaseSeconds) throw String("Invalid ampeg_release (0–100 seconds)");
+    }
+    else if(k=="group_label" || k=="region_label") return;
     else throw String("Unsupported SFZ opcode: ")+k;
 }
 } // namespace

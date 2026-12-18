@@ -41,6 +41,8 @@ private:
         audio::PerformancePtr performance{};
         audio::Gesture gesture{};
         int channel = 1;
+        bool legato=false;
+        double release=0;
     };
     struct PracticeMix {
         reidom::audio::SoundFont font;
@@ -233,6 +235,8 @@ private:
         int channel, pitch, velocity;
         double time;
         uint64_t id;
+        bool legato=false;
+        double released=0, silentAt=0;
     };
     std::vector<PracticeKey> practiceEvents_; // guarded by midiMutex_
     uint64_t practiceKeyId_=0;

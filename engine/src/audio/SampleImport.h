@@ -8,6 +8,8 @@ constexpr auto extensions = "sf2;sf3;sfz;dspreset;dslibrary;multisample;dls;gig;
 constexpr auto audioExtensions = "wav;flac;aif;aiff";
 using Block = juce::MemoryBlock;
 using String = juce::String;
+enum class Trigger : unsigned { attack, first, legato };
+constexpr double maxReleaseSeconds = 100;
 
 struct Zone {
     String path;
@@ -16,6 +18,9 @@ struct Zone {
     double db=0, attack=0;
     int program=0;
     String label;
+    Trigger trigger=Trigger::attack;
+    double release=-1; // negative: keep the legacy short fade
+    bool sustainLoop=false;
 };
 using Zones = std::vector<Zone>;
 Zones readSfz(const String& text);
