@@ -22,7 +22,7 @@ assert.equal(source.root_pitch,60);
 assert.equal(source.name,"短音.WAV");
 assert.equal(sampleRootLabel(60),"C4");
 assert.equal(sampleRootLabel(69),"A4");
-assert.equal(instrumentLabel("sampler"),"WAV 采样");
+assert.equal(instrumentLabel("sampler"),"单音采样");
 assert.ok(!findInstruments().some(sound=>sound.id==="sampler"),"sampler cannot be selected without a file");
 assert.throws(()=>validateSampleFile({name:"big.wav",size:maxSampleBytes+1}),/512 KiB/);
 await assert.rejects(()=>readSampleFile(new File([wav],"wrong.mid"),60),/WAV/);

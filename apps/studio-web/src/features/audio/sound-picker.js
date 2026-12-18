@@ -1,5 +1,5 @@
 import { builtinInstrumentId, findInstruments, instrumentFamilies, sourceChoiceId } from "./instrument-catalog.js";
-import { createSamplePicker } from "./sample-picker.js";
+import { createSamplePicker, sampleAccept } from "./sample-picker.js";
 import { createSoundFontPicker } from "./soundfont-picker.js";
 import { bindStudioDialog } from "../../shared/studio-dialog.js";
 import { t } from "../../shared/i18n.js";
@@ -27,9 +27,9 @@ export async function requestTrackSound({ name, instrument, sampler, soundfont, 
       <input type="file" accept=".sf2" hidden>
       <label>音色<select></select></label>
     </fieldset>
-    <fieldset data-sampler hidden><legend>WAV 采样</legend>
-      <div class="sample-file-row"><button type="button" data-choose-sample>选择 WAV</button><span data-sample-name>未选择文件</span></div>
-      <input type="file" accept=".wav,audio/wav" hidden>
+    <fieldset data-sampler hidden><legend>WAV / FLAC / AIFF</legend>
+      <div class="sample-file-row"><button type="button" data-choose-sample></button><span data-sample-name></span></div>
+      <input type="file" accept="${sampleAccept}" hidden>
       <label>原始音高<select aria-label="采样原始音高"></select></label>
     </fieldset>
     ${creating ? `<label>${t("trackName")}<input name="trackName" required maxlength="80"></label>` : ''}

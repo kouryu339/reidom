@@ -120,7 +120,7 @@ juce::var ReidomEngine::decodeProject(const juce::var& value, ProjectState& load
                     if (pad.source) sampleBytes += pad.source->fileBytes;
             }
             if (sampleBytes > reidom::audio::kMaxProjectSampleBytes)
-                return error("sample_budget_exceeded", "Embedded WAV samples are limited to 2 MiB per project");
+                return error("sample_budget_exceeded", "Embedded audio samples are limited to 2 MiB per project");
             if (track.instrument=="soundfont") {
                 if (auto failure=reidom::audio::readSoundFont(property(item,"soundfont"),track.soundFont,true))
                     return error("invalid_soundfont",*failure);

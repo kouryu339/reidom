@@ -64,6 +64,9 @@ target_sources(reidom-engine PRIVATE
     src/audio/TrackGainPoints.cpp
     src/audio/SamplerSound.cpp
     src/audio/LocalSources.cpp
+    src/audio/SampleImport.cpp
+    src/audio/SampleMapping.cpp
+    src/audio/LegacyMapping.cpp
     src/audio/SoundFont.cpp
     src/audio/Vst3Worker.cpp
     src/audio/Vst3Live.cpp

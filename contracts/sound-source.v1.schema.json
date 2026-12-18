@@ -12,7 +12,7 @@
     },
     "file": {
       "type": "string",
-      "pattern": "^[^/\\\\:]+\\.[sS][fF]2$"
+      "pattern": "^[^/\\\\:]+\\.(?:[sS][fF]2|[sS][fF]3|[sS][fF][zZ]|[dD][sS][pP][rR][eE][sS][eE][tT]|[dD][sS][lL][iI][bB][rR][aA][rR][yY]|[mM][uU][lL][tT][iI][sS][aA][mM][pP][lL][eE]|[dD][lL][sS]|[gG][iI][gG]|[eE][xX][sS]|[wW][aA][vV]|[aA][iI][fF]|[aA][iI][fF][fF])$"
     },
     "tag": {
       "type": "string",

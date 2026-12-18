@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { cp, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -77,7 +77,19 @@ async function session(restart) {
         console.log(model,job.result.note_count,'notes');
       }
     }
-    await tool('list_sound_sources');
+    const wave=Buffer.alloc(44+4410);
+    for (const [at,value] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']]) wave.write(value,at);
+    for (const [at,value] of [[4,wave.length-8],[16,16],[24,22050],[28,44100],[40,wave.length-44]])
+      wave.writeUInt32LE(value,at);
+    for (const [at,value] of [[20,1],[22,1],[32,2],[34,16]]) wave.writeUInt16LE(value,at);
+    for(let i=44;i<wave.length;i+=2) wave.writeInt16LE(Math.round(Math.sin(i/16)*5000),i);
+    await writeFile(join(root,'key.wav'),wave);
+    const sfz=join(root,'test.sfz');
+    await writeFile(sfz,'<region> key=64 sample=key.wav');
+    const imported=await tool('import_sound_source',{path:sfz});
+    assert.match(imported.id,/^local\.[a-f0-9]{64}$/);
+    assert((await tool('list_sound_sources')).sources.some(s=>s.id===imported.id && s.preset===0));
+    console.log('PASS: MCP imported and listed the SFZ preset');
     await tool('import_sound_source',{path:'relative.sf2'},true);
     await tool('project_import',{path:'relative.reidom'},true);
     edit = {project_id, expected_revision:0, edit_epoch:0, request_id:uid(), reason:'Standalone test', changes:[

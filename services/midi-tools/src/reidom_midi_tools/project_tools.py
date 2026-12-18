@@ -156,7 +156,9 @@ def local_models(ctx, request_json: str) -> AIOutput:
         return rejected("model_unavailable","Check the request and restart Reidom if needed.",ToolErrorCode.UNAVAILABLE)
 
 
-def local_source_path(request, extensions=(".sf2", ".reidom-source.json")) -> str:
+def local_source_path(request, extensions=(".sf2", ".sf3", ".sfz", ".dspreset", ".dslibrary",
+                                           ".multisample", ".dls", ".gig", ".exs",
+                                           ".wav", ".flac", ".aif", ".aiff", ".reidom-source.json")) -> str:
     raw = request.get("path") if isinstance(request, dict) and request.keys() == {"path"} else None
     if not isinstance(raw, str) or not 0 < len(raw) <= 4096 or any(ord(c) < 32 for c in raw):
         raise RuntimeHostError("Expected one absolute local source path", "invalid_source_path")

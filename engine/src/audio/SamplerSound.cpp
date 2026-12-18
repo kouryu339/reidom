@@ -1,4 +1,5 @@
 #include "SamplerSound.h"
+#include "SampleImport.h"
 #include "../protocol/JsonUtils.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <algorithm>
@@ -40,7 +41,7 @@ juce::var drumSamplesVar(const DrumSamples& samples, bool includeWav) {
 }
 
 std::optional<juce::String> readSamplerSound(const juce::var& value, SamplerSound& dest) {
-    if (!value.isObject()) return "Choose a WAV sample";
+    if (!value.isObject()) return "Choose a WAV, AIFF or FLAC sample";
     auto next = dest;
     const auto root = engine::property(value, "root_pitch");
     if (!root.isInt() && !root.isInt64() && !root.isDouble())
@@ -54,24 +55,23 @@ std::optional<juce::String> readSamplerSound(const juce::var& value, SamplerSoun
         const auto encoded = data.isString() ? data.toString() : juce::String{};
         constexpr auto maxEncoded = static_cast<int>((kMaxSampleFileBytes + 2) / 3 * 4);
         if (encoded.isEmpty() || encoded.length() > maxEncoded)
-            return "Choose a WAV sample no larger than 512 KiB";
+            return "Choose a WAV, AIFF or FLAC sample no larger than 512 KiB";
         juce::MemoryBlock bytes;
         juce::MemoryOutputStream decoder(bytes, false);
         if (!juce::Base64::convertFromBase64(decoder, encoded))
-            return "Invalid WAV sample data";
+            return "Invalid sample data";
         decoder.flush();
         if (bytes.getSize() > kMaxSampleFileBytes)
-            return "Choose a WAV sample no larger than 512 KiB";
-        juce::WavAudioFormat format;
-        std::unique_ptr<juce::AudioFormatReader> reader(format.createReaderFor(new juce::MemoryInputStream(bytes, false), true));
+            return "Choose a WAV, AIFF or FLAC sample no larger than 512 KiB";
+        auto reader=samples::openAudio(bytes.getData(),bytes.getSize());
         if (!reader || reader->numChannels < 1 || reader->numChannels > 2 ||
             !std::isfinite(reader->sampleRate) || reader->sampleRate < 8000 || reader->sampleRate > 192000 ||
             reader->lengthInSamples < 2 || reader->lengthInSamples > reader->sampleRate * 8.0)
-            return "WAV samples must be mono or stereo, 8–192 kHz and no longer than 8 seconds";
+            return "Audio samples must be mono or stereo, 8–192 kHz and no longer than 8 seconds";
         const auto length = static_cast<int>(reader->lengthInSamples);
         juce::AudioBuffer<float> samples(static_cast<int>(reader->numChannels), length);
         if (!reader->read(&samples, 0, length, 0, true, reader->numChannels == 2))
-            return "Could not read the WAV sample";
+            return "Could not read the sample";
         auto source = std::make_shared<SampleData>();
         source->name = juce::File::createLegalFileName(engine::stringProperty(value, "name", "Sample")).trim().substring(0, 80);
         if (source->name.isEmpty()) source->name = "Sample";
@@ -83,12 +83,12 @@ std::optional<juce::String> readSamplerSound(const juce::var& value, SamplerSoun
         const auto* right = reader->numChannels == 2 ? samples.getReadPointer(1) : left;
         for (int i = 0; i < length; ++i) {
             const auto mixed = (static_cast<double>(left[i]) + static_cast<double>(right[i])) * 0.5;
-            if (!std::isfinite(mixed)) return "WAV samples contain invalid audio values";
+            if (!std::isfinite(mixed)) return "Audio samples contain invalid audio values";
             source->frames[static_cast<std::size_t>(i)] = static_cast<float>(std::clamp(mixed, -1.0, 1.0));
         }
         next.source = std::move(source);
     }
-    if (!next.source) return "Choose a WAV sample first";
+    if (!next.source) return "Choose a WAV, AIFF or FLAC sample first";
     dest = std::move(next);
     return std::nullopt;
 }

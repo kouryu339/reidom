@@ -146,7 +146,7 @@ class ReidomMcp:
                 "name": IMPORT_SOURCE,
                 "inputSchema": {"type":"object","required":["path"],"additionalProperties":False,
                                 "properties":{"path":{"type":"string","minLength":1,"maxLength":4096}}},
-                "description": "Import one user-requested local PCM SF2 or .reidom-source.json from an absolute path on the Reidom host. Returns the bank ID and playable presets. No download or project edit.",
+                "description": "Import a user-requested local SF2, Vorbis SF3, basic SFZ, Decent Sampler preset/single-preset library, Bitwig multisample, PCM DLS/simple GIG, basic EXS24, WAV/FLAC/AIFF or .reidom-source.json by absolute host path. Sample maps require local relative samples. Returns bank ID and presets. No download or project edit.",
                 "annotations": {"readOnlyHint":False, "destructiveHint":False, "idempotentHint":True, "openWorldHint":False},
             }, {
                 "name": SEPARATE, "description":disband.HELP, "inputSchema":disband.SCHEMA,

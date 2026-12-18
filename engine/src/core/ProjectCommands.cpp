@@ -385,7 +385,7 @@ std::optional<juce::String> ReidomEngine::setTrackSampler(Track& track, const ju
         for (const auto& itemPad : item.drumSamples) addBytes(itemPad);
     }
     if (totalBytes > reidom::audio::kMaxProjectSampleBytes)
-        return "Embedded WAV samples are limited to 2 MiB per project";
+        return "Embedded audio samples are limited to 2 MiB per project";
     if (sound.source != current.source) {
         std::unordered_set<const reidom::audio::SampleData*> sources;
         std::size_t memory = 0;

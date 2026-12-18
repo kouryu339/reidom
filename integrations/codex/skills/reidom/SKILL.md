@@ -51,7 +51,7 @@ If the host is unreachable and the task requires it, ask the user to open Reidom
 
 ## Both MCP hosts
 
-When asked to import a local sound, call `import_sound_source` with its absolute host `path` (.sf2 or .reidom-source.json). Report the bank and presets from the receipt. This does not download sounds or assign tracks. Import alone is not permission to change a composition.
+When asked to import a local sound, call `import_sound_source` with its absolute host `path` (check the host tool description: older versions accept only .sf2 or .reidom-source.json; newer hosts also import basic SFZ, Vorbis SF3, Decent Sampler, Bitwig multisample, PCM DLS/simple GIG, EXS24 and WAV/FLAC/AIFF). Use relative samples under the mapping folder. Converted mappings may omit articulation switches, effects or scripts; check the preset and disclose limitations. Kontakt requires its VST3, not direct NKI import. Report the bank and presets from the receipt. This does not download sounds or assign tracks. Import alone is not permission to change a composition.
 
 ### Work on a composition in the selected library
 
@@ -60,7 +60,7 @@ For a new work in the selected library, call `project_create` with its `name`, a
 1. On CLI use the returned index. On Desktop read `active_project_view` and, as needed, `library_index` from the setup manifest using file tools. Resolve the exact `project_id`; if the name is ambiguous, ask. When the Desktop ID is live, read its live view, including `revision`, `edit_epoch` and selection. Otherwise open the matching `archive_path` from the index, use `document.project` and its `revision`, and submit `edit_epoch: 0`. Saved tracks/clips/notes use `track_id` / `clip_id` / `note_id`; use those values as IDs in edit operations. Never edit the read files.
 2. Read `project_schema` and the relevant `editing_guide` sections. If the user says “this part,” resolve the exact clips, tracks, or bars before editing. In manual mode only read or discuss; never switch modes. The host may reject writes while recording.
 3. Submit the requested batch through `project_edit`. Use `mode: "validate"` before large or destructive batches. This does not change the project. Commit only the requested musical changes. Check the response and reread the target.
-   To bind an imported SF2, upsert a track with `{"id":"lead","name":"Lead","instrument":"soundfont","soundfont":{"pack_id":"<installed id>","preset":0}}`. Use the actual pack ID and numeric preset from the import result or an existing binding, never a path or embedded data. Validate first. Omit both instrument and soundfont for mix-only edits. Switching to a starter instrument clears the binding.
+   To bind an imported bank (including converted sample maps), upsert a track with `{"id":"lead","name":"Lead","instrument":"soundfont","soundfont":{"pack_id":"<installed id>","preset":0}}`. Use the actual pack ID and numeric preset from the import result or an existing binding, never a path or embedded data. Validate first. Omit both instrument and soundfont for mix-only edits. Switching to a starter instrument clears the binding.
 4. On revision or edit-epoch conflict, locate the same target again and re-plan. If a receipt is missing, check the target and its edit history before retrying; do not assign a new request ID to repeat an unconfirmed write.
 
 Describe the actual change by section and instrument. Do not claim playback, audio quality, or export without evidence.

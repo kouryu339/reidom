@@ -30,7 +30,8 @@ pub async fn choose_sound_packs_directory(app: AppHandle, title: String) -> Resu
 #[tauri::command]
 pub async fn import_sound_source(app: AppHandle, state: State<'_, SharedEngine>, title: String) -> Result<Value, String> {
     let selection = tauri::async_runtime::spawn_blocking(move || app.dialog().file()
-        .set_title(title).add_filter("SoundFont / Reidom", &["sf2", "json"]).blocking_pick_file())
+        .set_title(title).add_filter("Reidom", &["sf2", "sf3", "sfz", "dspreset", "dslibrary",
+            "multisample", "dls", "gig", "exs", "wav", "flac", "aif", "aiff", "json"]).blocking_pick_file())
         .await.map_err(|e| e.to_string())?;
     let Some(file) = selection else { return Ok(Value::Null); };
     let path = file.into_path().map_err(|e| e.to_string())?;

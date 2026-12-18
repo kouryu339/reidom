@@ -340,7 +340,7 @@ juce::var ReidomEngine::applyDocumentChanges(const ProjectState& project, const 
                 track.role = stringProperty(item, "instrument");
             }
             track.id = id; track.name = stringProperty(item, "name"); track.instrument = stringProperty(item, "instrument");
-            if (track.instrument == "sampler") require(track.sampler.source != nullptr, "A WAV sample must be attached manually");
+            if (track.instrument == "sampler") require(track.sampler.source != nullptr, "An audio sample must be attached manually");
             else track.sampler = {};
             if (track.instrument!="drums" && track.instrument!="drum-kit") track.drumSamples = {};
             if (bindFonts.contains(id)) {

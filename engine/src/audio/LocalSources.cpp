@@ -1,4 +1,5 @@
 #include "LocalSources.h"
+#include "SampleImport.h"
 #include "../protocol/JsonUtils.h"
 #include <juce_cryptography/juce_cryptography.h>
 
@@ -35,15 +36,15 @@ juce::File soundDirectory() {
 juce::var importLocalSource(const juce::String& path) {
     const auto root = soundDirectory();
     if (root == juce::File{} || root.createDirectory().failed()) throw juce::String("Sound library folder is unavailable");
-    if (!juce::File::isAbsolutePath(path)) throw juce::String("Choose a local SoundFont file");
+    if (!juce::File::isAbsolutePath(path)) throw juce::String("Choose a local instrument file");
     juce::File file(path);
     juce::String family = "custom";
     if (file.getFileName().endsWithIgnoreCase(".reidom-source.json")) {
         auto descriptor = metadata(file, 32768);
         const auto name = stringProperty(descriptor, "file");
         if (stringProperty(descriptor,"schema") != "reidom-source/v1" || name.isEmpty() ||
-            !property(descriptor,"file").isString() || name.containsAnyOf("/\\:") || !name.endsWithIgnoreCase(".sf2"))
-            throw juce::String("Invalid source manifest: expected a sibling SF2 filename");
+            !property(descriptor,"file").isString() || name.containsAnyOf("/\\:") || !file.getSiblingFile(name).hasFileExtension(samples::extensions))
+            throw juce::String("Invalid source manifest: expected a sibling instrument filename");
         if (descriptor.getDynamicObject()->hasProperty("tag")) {
             const auto tag = property(descriptor,"tag");
             if (!tag.isString() || tag.toString().trim().isEmpty() || tag.toString().length() > 48)
@@ -53,12 +54,14 @@ juce::var importLocalSource(const juce::String& path) {
         file = file.getSiblingFile(name);
     }
     const auto size = file.getSize();
-    if (!file.hasFileExtension("sf2") || file.isSymbolicLink() || size <= 0 || size > 128*1024*1024)
-        throw juce::String("Choose an uncompressed PCM SF2 file up to 128 MiB");
+    if (!file.hasFileExtension(samples::extensions) || file.isSymbolicLink() || size <= 0 || size > 128*1024*1024)
+        throw juce::String("Choose a supported instrument up to 128 MiB");
     juce::MemoryBlock bytes;
     juce::FileInputStream stream(file);
     if (!stream.openedOk() || stream.readIntoMemoryBlock(bytes, static_cast<size_t>(size)) != static_cast<size_t>(size))
         throw juce::String("Cannot read the selected file");
+    if (!file.hasFileExtension("sf2")) bytes = samples::convert(file,bytes);
+    if (bytes.getSize()>samples::limit) throw juce::String("Decoded instrument exceeds 128 MiB");
     const auto presets = inspectSoundBank(bytes);
     if (!presets.isArray()) throw juce::String("Unsupported sound bank: no playable PCM SF2 presets");
     const auto id = localSourceId(bytes);
@@ -66,7 +69,7 @@ juce::var importLocalSource(const juce::String& path) {
     // Re-import also repairs a missing or damaged local copy.
     if (file != bank) publish(bank, bytes.getData(), bytes.getSize());
     const auto entry = object({{"schema","reidom-library-entry/v1"},{"label",file.getFileNameWithoutExtension().substring(0,80)},
-        {"family",family},{"file_bytes",static_cast<juce::int64>(size)},{"presets",presets}});
+        {"family",family},{"file_bytes",static_cast<juce::int64>(bytes.getSize())},{"presets",presets}});
     const auto json = juce::JSON::toString(entry, true);
     publish(root.getChildFile(id + ".json"), json.toRawUTF8(), json.getNumBytesAsUTF8());
     return object({{"id",id},{"label",property(entry,"label")},{"count",presets.size()},{"presets",presets},{"family",family}});

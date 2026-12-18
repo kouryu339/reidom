@@ -149,6 +149,8 @@ try {
   if (local) assert.deepEqual((await rpc({method:"document.get"})).song.tracks.find(t=>t.id==="binding").soundfont,soundfont);
   assert.equal(restored.ui_snapshot.project.tracks.find(item=>item.track_id===track.track_id).soundfont.pack_missing,false);
   console.log("PASS: real SF2 bank on two tracks, non-silent WAV, compact JSON, missing pack fallback, and directory recovery");
+  if (process.argv.includes("--formats"))
+    await (await import("./test-sample-formats.mjs")).testFormats({rpc,reply,apply,root,track,clip,read});
 } finally {
   engine.kill();
 }

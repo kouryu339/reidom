@@ -1,9 +1,12 @@
+import { t } from "../../shared/i18n.js";
+
 export const maxSampleBytes = 512 * 1024;
+export const sampleAccept = ".wav,.flac,.aiff,.aif";
 
 export function validateSampleFile(file) {
-  if (!/\.wav$/i.test(file?.name || "")) throw new Error("请选择 WAV 文件");
+  if (!/\.(wav|flac|aiff?)$/i.test(file?.name || "")) throw new Error(t("sampleFormats"));
   if (!Number.isFinite(file.size) || file.size <= 0 || file.size > maxSampleBytes)
-    throw new Error("WAV 文件必须非空且不超过 512 KiB");
+    throw new Error(t("sampleSize"));
 }
 
 export async function readSampleFile(file, rootPitch) {
@@ -11,8 +14,10 @@ export async function readSampleFile(file, rootPitch) {
   if (!Number.isInteger(rootPitch) || rootPitch < 0 || rootPitch > 127) throw new Error("请选择有效的原始音高");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const identifier = offset => String.fromCharCode(...bytes.subarray(offset, offset + 4));
-  if (bytes.length !== file.size || identifier(0) !== "RIFF" || identifier(8) !== "WAVE")
-    throw new Error("文件不是有效的 RIFF WAV");
+  const valid = /\.wav$/i.test(file.name) ? identifier(0)==="RIFF" && identifier(8)==="WAVE"
+    : /\.flac$/i.test(file.name) ? identifier(0)==="fLaC"
+    : identifier(0)==="FORM" && ["AIFF","AIFC"].includes(identifier(8));
+  if (bytes.length !== file.size || !valid) throw new Error(t("sampleFormats"));
   let binary = "";
   for (let offset = 0; offset < bytes.length; offset += 8192)
     binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
@@ -41,7 +46,7 @@ export function createSamplePicker(panel, { current, fixedPitch, update, report,
   function render() {
     caption.textContent = file?.name || current?.name || "未选择文件";
     caption.title = caption.textContent;
-    choose.textContent = file || current ? "更换 WAV" : "选择 WAV";
+    choose.textContent = t(file || current ? "replaceSample" : "chooseSample");
     update();
   }
   choose.onclick = () => input.click();

@@ -1,4 +1,4 @@
-import { createSamplePicker } from "./sample-picker.js";
+import { createSamplePicker, sampleAccept } from "./sample-picker.js";
 
 export function openDrumSample({ row, current, apply, audition, restoreFocus }) {
   if (document.querySelector("dialog[open]")) return;
@@ -6,8 +6,8 @@ export function openDrumSample({ row, current, apply, audition, restoreFocus }) 
   dialog.className = "settings-dialog new-project-dialog sound-picker app-dialog";
   dialog.setAttribute("aria-labelledby","drum-sample-title");
   dialog.innerHTML = `<form><h2 id="drum-sample-title"></h2>
-    <div class="sample-file-row"><button type="button" data-choose-sample>选择 WAV</button><span data-sample-name></span></div>
-    <input type="file" accept=".wav,audio/wav" hidden>
+    <div class="sample-file-row"><button type="button" data-choose-sample></button><span data-sample-name>WAV / FLAC / AIFF</span></div>
+    <input type="file" accept="${sampleAccept}" hidden>
     <p class="sound-picker-feedback" role="status"></p>
     <footer><button type="button" data-reset>恢复内置</button><button type="button" data-preview>试听</button>
     <button type="button" data-cancel>取消</button><button type="submit" class="dialog-primary">应用</button></footer></form>`;
