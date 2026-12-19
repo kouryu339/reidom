@@ -1,5 +1,6 @@
 #include "ReidomEngine.h"
 #include "NoteEditBounds.h"
+#include "NoteTransform.h"
 #include "SplitNotes.h"
 
 #include <algorithm>
@@ -434,6 +435,11 @@ std::optional<juce::String> ReidomEngine::setTrackSoundFont(Track& track, const 
 
 std::optional<juce::String> ReidomEngine::mutateNotes(const juce::String& type, const juce::var& payload) {
     auto ids = stringArrayProperty(payload, "note_ids");
+    if (type=="notes.transform") {
+        auto* clip=findClip(stringProperty(payload,"clip_id"));
+        if(!clip) return "Unknown transform clip";
+        return transformNotes(*clip,property(payload,"ids"),property(payload,"fields"));
+    }
     if (type == "notes.paste") {
         auto* clip = findClip(stringProperty(payload, "clip_id"));
         const auto values = property(payload, "notes");

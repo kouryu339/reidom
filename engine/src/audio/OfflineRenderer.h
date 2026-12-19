@@ -11,6 +11,7 @@ struct RenderJob {
     int64_t revision = 0;
     bool stems = false;
     int fileCount = 1;
+    double peak=0, truePeak=0, rms=0, lufs=-160;
     std::atomic<double> progress{0.0};
     std::atomic_bool cancel{false}, complete{false}, success{false};
     std::mutex commitMutex;

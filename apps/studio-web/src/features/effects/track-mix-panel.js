@@ -1,4 +1,5 @@
 import { installDial } from "./mix-dial.js";
+import { editVoices } from "./voice-editor.js";
 import { trackSoundLabel, trackInstrumentId } from "../audio/instrument-catalog.js";
 import { formatGain, formatPan } from "../audio/mix-values.js";
 import { effectPresetPatch, effects } from "./effect-catalog.js";
@@ -9,7 +10,7 @@ import { createTrackVst3 } from "./track-vst3.js";
 
 export function createTrackMixPanel({
   root, getTarget, execute, canEdit, chooseSound, openMaster, canReturnToNotes, returnToNotes, onClose,
-  getAutomationBeat = () => 0, getProjectEndBeat = () => 4,
+  getVoiceClips = () => [], getAutomationBeat = () => 0, getProjectEndBeat = () => 4,
   chooseVst3, applyVst3,
 }) {
   const session = createTrackMixSession({ getTarget, canEdit, execute });
@@ -183,7 +184,22 @@ export function createTrackMixPanel({
       body.scrollTop = 0;
     }
     const buttons = ["混音","效果器"].map((label,i)=>nav(label,()=>show(i)));
-    tabs.append(...buttons);
+    const performance = makeButton(t("voiceEditor"), () => {
+      const owner=getTarget();
+      if(!owner || !canEdit()) return;
+      const before=JSON.stringify([owner.track.monophonic,owner.track.voice_curves]);
+      editVoices({track:owner.track,clips:getVoiceClips(),getBeat:getAutomationBeat,getEnd:getProjectEndBeat,
+        save:state=>{
+          if(getTarget()?.key!==owner.key || getTarget()?.track.track_id!==owner.track.track_id || !canEdit())
+            throw new Error(t("voiceStale"));
+          return session.submit("routes.set_state", current=>{
+            if(JSON.stringify([current.monophonic,current.voice_curves])!==before) throw new Error(t("voiceStale"));
+            return {state};
+          },{throwOnError:true});
+        }});
+    });
+    performance.setAttribute("aria-haspopup","dialog");
+    tabs.append(...buttons,performance);
     header.append(name,meter,tabs,actions);
     body.append(...pages);
     show(0);
@@ -232,7 +248,19 @@ export function createTrackMixPanel({
     dials.append(switches);
     const chain = element("section","mix-chain");
     const devices = element("div","mix-devices");
-    chain.append(element("h3","","效果链"),devices);
+    const routing=element("div","mix-routing");
+    const group=element("select");
+    group.setAttribute("aria-label",t("mixGroup"));
+    group.append(new Option(t("mixDirect"),"0"));
+    for(let i=1;i<=4;i++) group.append(new Option(t("mixGroup")+" "+i,String(i)));
+    group.onchange=()=>{
+      const bus=Number(group.value);
+      void commit(group,"routes.set_state",()=>({state:{bus}}));
+    };
+    routing.append(group);
+    const send=bindRange(routing,t("mixSend"),0,1,.01,v=>Math.round(v*100)+"%",
+      "routes.set_state",room_send=>({state:{room_send}}));
+    chain.append(element("h3","","效果链"),devices,routing);
     const list = element("div","mix-effects");
     const rows = effects.map(createEffect);
     const symbols = {
@@ -288,6 +316,8 @@ export function createTrackMixPanel({
         rangeVolume.sync(track.volume ?? 0.85);
         automation.textContent = track.gain_points?.length ? `音量曲线 · ${track.gain_points.length} 点` : "音量曲线";
         rangePan.sync(track.pan ?? 0);
+        if(!pending.get(group)) group.value=String(track.bus??0);
+        send.sync(track.room_send??0);
         cards.forEach((card,i)=>card.hidden=!track.effects?.[effects[i].id]?.enabled);
         for (const [key, button] of routes) {
           button.setAttribute("aria-pressed", String(Boolean(track[key])));

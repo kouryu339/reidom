@@ -36,6 +36,7 @@ public:
     void tick(float& left, float& right, double beat, double bpm, bool enabled=true,
               double seconds=0, bool playing=true) noexcept;
     void flush() noexcept;
+    void automate(const vst3::Automation& data,double beat) noexcept { gate_.automate(data,beat); }
     void retrigger() noexcept { gate_.retrigger(); }
     void note(int channel, int pitch, int velocity, uint64_t voice) noexcept { gate_.add(channel,pitch,velocity,voice); }
     bool render(vst3::AudioBlock&, double beat, double bpm, double seconds, std::stop_token, juce::String&, const vst3::MidiBlock* midi = nullptr);

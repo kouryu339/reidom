@@ -25,7 +25,23 @@
     "merge": {"op": "merge", "target": "song", "fields": {"tempo": 96}},
     "upsert": {"op": "upsert", "target": "notes", "clip_id": "既有片段 ID", "items": [{"id": "既有音符 ID", "pitch": 67}]},
     "remove": {"op": "remove", "target": "notes", "clip_id": "既有片段 ID", "ids": ["既有音符 ID"]},
+    "transform": {"op":"transform","target":"notes","clip_id":"phrase","ids":["n1","n2"],"fields":{"kind":"humanize","seed":42,"timing_beats":0.012,"velocity_range":4}},
     "targets": ["song", "tracks", "clips", "notes", "sections", "markers", "chords"]
+  },
+  "review": {
+    "entry":"When available, use project_review with project_id and expected_revision (MCP), or reidom review FILE. Read-only; refresh after edits. This is written MIDI before pedals, mute, articulation changes and effects, not an audio score.",
+    "interpretation":"max_polyphony counts concurrent written notes. overlapping_onsets also counts subsequent notes in a chord. Each example has an absolute quarter-note start and 1-based bar. Up to 3 examples per code per track; counts count flagged onsets, not every pair.",
+    "playback":"mono_simultaneous_onset: only the highest pitch survives. Check whether this was intended before splitting tracks or disabling monophonic mode.",
+    "listen":"doubled_onset / same_pitch_overlap: inspect a unison or retrigger. voice_collision: same channel and explicit voice with coincident starts or over 200 ms overlap. unassigned_legato_overlap: unlabelled legato notes overlapping over 200 ms. Check orchestral lines against the source or stems. Preserve intentional doubling, chords and transitions; never auto-fix every warning."
+  },
+  "transforms": {
+    "scope":"Each transform needs one clip_id and 1..4096 explicit note ids. Validate before committing. Read back notes. For CLI apply use type notes.transform with payload {clip_id,ids,fields}. Do not reapply to already edited material. Only velocity_ramp accepts split ties.",
+    "humanize":"seed integer 0..2147483647, timing_beats 0..0.25 and velocity_range integer 0..40. Stable per note ID. Keep offsets small.",
+    "swing":"grid_beats 0.03125..4, strength 0..1, ratio 0.5..0.75. For swung eighths use grid_beats 0.5 and ratio 0.666667. Grid starts at clip start.",
+    "groove":"grid_beats and strength as above. offsets: 2..64 repeating beat offsets within +/-49% of grid_beats. Blends toward the nearest template step.",
+    "strum":"direction up (ascending pitch) or down (descending); spread_beats 0..0.5 total per simultaneous chord. Preserves releases. Rejects too-short notes.",
+    "velocity_ramp":"from and to integer 1..127. Linear across selected onset times. Equal velocities for simultaneous attacks.",
+    "legato":"max_gap_beats 0..4. Join adjacent selected notes within a channel and voice_id; respect outgoing breath or rebow, intervening notes and simultaneous chords. Avoid drums and detached parts."
   },
   "timing": [
     "所有起点均为全曲绝对四分音符拍，时值也用四分音符拍；4/4 的第 5 小节从 16 拍开始，6/8 每小节是 3 拍。音符起点须在片段内，尾音可延伸。",

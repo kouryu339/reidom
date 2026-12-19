@@ -1,4 +1,5 @@
 #include "ReidomEngine.h"
+#include "MixSettings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -18,10 +19,16 @@ std::optional<juce::String> ReidomEngine::mutateRoute(const juce::var& payload) 
     const auto state = property(payload, "state");
     const auto* updates = state.getDynamicObject();
     if (updates == nullptr || updates->getProperties().size() == 0) return "Route update requires state";
+    auto routing=track->routing;
+    if(!readSends(state,routing)) return "Invalid group or room send";
+    auto voices=track->voices;
+    if(!readVoices(state,voices)) return "Invalid monophonic mode or voice curves";
     std::optional<std::vector<reidom::audio::TrackGainFade>> fades;
     std::optional<std::vector<reidom::audio::TrackGainPoint>> points;
     for (const auto& entry : updates->getProperties()) {
         const auto& name = entry.name;
+        if(name==juce::Identifier("bus") || name==juce::Identifier("room_send")) continue;
+        if(name==juce::Identifier("monophonic") || name==juce::Identifier("voice_curves")) continue;
         if (name == juce::Identifier("gain_fades")) {
             fades.emplace();
             if (auto failure = reidom::audio::readGainFades(entry.value, *fades)) return failure;
@@ -37,6 +44,8 @@ std::optional<juce::String> ReidomEngine::mutateRoute(const juce::var& payload) 
             return "Unknown track control: " + name.toString();
         }
     }
+    track->routing=routing;
+    track->voices=std::move(voices);
     assignBool(state, "mute", track->mute);
     assignBool(state, "solo", track->solo);
     assignBool(state, "arm", track->arm);

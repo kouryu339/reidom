@@ -1,4 +1,5 @@
 #pragma once
+#include "SampleFrame.h"
 
 #include <juce_core/juce_core.h>
 #include <array>
@@ -14,7 +15,7 @@ struct SampleData {
     juce::String name, encodedWav;
     double rate = 0;
     std::size_t fileBytes = 0;
-    std::vector<float> frames;
+    std::vector<float> frames, right;
 };
 
 struct SamplerSound {
@@ -31,6 +32,6 @@ juce::var drumSamplesVar(const DrumSamples&, bool includeWav);
 
 std::optional<juce::String> readSamplerSound(const juce::var&, SamplerSound&);
 juce::var samplerSoundVar(const SamplerSound&, bool includeWav);
-double sampleVoice(const SamplerSound&, int pitch, double elapsed, double duration,
+Frame sampleVoice(const SamplerSound&, int pitch, double elapsed, double duration,
                    double phaseTime) noexcept;
 } // namespace reidom::audio

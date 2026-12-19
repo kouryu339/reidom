@@ -33,12 +33,29 @@ def project_edit(ctx, edit_json: str) -> AIOutput:
         if len(edit_json.encode("utf-8")) > 1_000_000:
             raise ValueError("Edit exceeds 1 MB; split by musical phrase")
         request = json.loads(edit_json)
+        if channel == "mcp" and ctx.host_context["reidom"].get("audio_review_only") is True:
+            if not isinstance(request, dict) or set(request) not in ({"path"}, {"path","reference"}, {"path","backing"}):
+                raise RuntimeHostError("Expected path and at most one of reference or backing","invalid_audio_review")
+            engine._request({"method":"agent.status", "_connection_token":credential})
+            paths = {name: local_source_path({"path":value}, (".wav",".flac",".aiff",".aif",".mp3"))
+                     for name,value in request.items()}
+            result = engine._request({"method":"agent.audio_review", "_connection_token":credential, **paths}, timeout=300)
+            return AIOutput(result=result, to_ai="本地音频检查完成；请对照原音试听，不要直接按提示改音。")
+        if channel == "mcp" and ctx.host_context["reidom"].get("review_only") is True:
+            if (not isinstance(request, dict) or not {"project_id","expected_revision"} <= set(request) <= {"project_id","expected_revision","profiles"}
+                    or not isinstance(request.get("profiles",{}),dict)
+                    or any(not k or len(k)>128 or not isinstance(v,str) for k,v in request.get("profiles",{}).items())
+                    or not isinstance(request["project_id"], str) or not 1 <= len(request["project_id"]) <= 128
+                    or type(request["expected_revision"]) is not int or request["expected_revision"] < 0):
+                raise RuntimeHostError("Expected project_id, expected_revision and optional profiles map","invalid_project_review")
+            result = engine._request({"method":"agent.review", "_connection_token":credential, **request}, timeout=60)
+            return AIOutput(result=result, to_ai="只读编曲检查完成；试听后再决定是否修改。")
         if channel == "mcp" and ctx.host_context["reidom"].get("import_source_only") is True:
             # Authenticate the client before resolving or opening any local file.
             engine._request({"method":"agent.status", "_connection_token":credential})
             path = local_source_path(request)
             result = engine._request({"method":"agent.import_sound_source", "path":path,
-                                      "_connection_token":credential}, timeout=75)
+                                      "_connection_token":credential}, timeout=300)
             return AIOutput(result=result, to_ai="音源已导入；未修改任何作品。")
         if channel == "mcp" and ctx.host_context["reidom"].get("create_only") is True:
             if not isinstance(request, dict) or not {"name", "request_id"} <= request.keys() <= {"name", "request_id", "tempo"}:
@@ -57,7 +74,7 @@ def project_edit(ctx, edit_json: str) -> AIOutput:
         if channel == "orbit" and request["project_id"] != credential:
             raise RuntimeHostError("The project is outside this Orbit conversation", "project_scope")
         result = engine._request({**request, "method": "document.edit",
-                                  "_external": channel == "mcp", "_connection_token": credential if channel == "mcp" else ""})
+                                  "_external": channel == "mcp", "_connection_token": credential if channel == "mcp" else ""}, timeout=60)
         message = f"已提交 r{result['revision']}。" if result["applied"] else "校验通过，未修改作品。"
         if result.get("index_updated") is False:
             message += " 作品已保存，但作品索引尚未刷新。"
@@ -71,6 +88,7 @@ def project_edit(ctx, edit_json: str) -> AIOutput:
             "revision_conflict": ToolErrorCode.CONFLICT,
             "duplicate_request": ToolErrorCode.CONFLICT,
             "engine_unavailable": ToolErrorCode.UNAVAILABLE,
+            "review_busy": ToolErrorCode.UNAVAILABLE,
             "library_unavailable": ToolErrorCode.UNAVAILABLE,
             "library_save_failed": ToolErrorCode.UNAVAILABLE,
         }.get(error.code, ToolErrorCode.INVALID_ARGUMENT)

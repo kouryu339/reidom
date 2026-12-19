@@ -85,6 +85,15 @@ std::optional<juce::String> ReidomEngine::insertTrackTime(const juce::var& paylo
     const bool movedPoint = !points.empty() && points.back().beat >= beat;
     if (movedPoint)
         if (auto failure = reidom::audio::insertGainPointTime(points, beat, duration)) return failure;
+    auto voices=track->voices;
+    bool movedCurve=false;
+    for(auto& line:voices.curves) {
+        for(auto* lane:{&line.expression,&line.dynamics}) {
+            if(lane->empty() || lane->back().beat<beat) continue;
+            if(auto failure=audio::insertGainPointTime(*lane,beat,duration)) return failure;
+            movedCurve=true;
+        }
+    }
     bool movedFade = false;
     for (auto& fade : fades) {
         if (fade.start < beat && fade.end > beat) return "Insert time cannot cut through a track fade";
@@ -105,13 +114,14 @@ std::optional<juce::String> ReidomEngine::insertTrackTime(const juce::var& paylo
             }
         }
     }
-    if (toMove.empty() && !movedEvent && !movedFade && !movedPoint) return "No material follows the insertion point";
+    if (toMove.empty() && !movedEvent && !movedFade && !movedPoint && !movedCurve) return "No material follows the insertion point";
     for (auto* clip : toMove) {
         clip->start += duration;
         for (auto& note : clip->notes) note.start += duration;
     }
     if (movedEvent) track->midiEvents = std::move(shiftedEvents);
     if (movedFade) track->gainFades = std::move(fades);
+    if(movedCurve) track->voices=std::move(voices);
     if (movedPoint) track->gainPoints = std::move(points);
     project_.selectedTrackIds = {track->id};
     project_.selectedNoteIds.clear();

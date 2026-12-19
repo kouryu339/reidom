@@ -1,4 +1,27 @@
 use super::*;
+#[test]
+fn voice_suggestions_are_sidecar_only_and_skip_drums() {
+    let root = tempfile::tempdir().unwrap();
+    let notes = [output::Note {
+        start_seconds: 0.,
+        end_seconds: 0.5,
+        pitch: 60.,
+        velocity: Some(80),
+    }];
+    for model in &MODELS {
+        let result = output::publish(root.path(), model.id, model, 120., &notes).unwrap();
+        let data = std::fs::read(result["notes_path"].as_str().unwrap()).unwrap();
+        let doc: Value = serde_json::from_slice(&data).unwrap();
+        let drums = matches!(model.engine, Engine::OafDrums);
+        assert_eq!(doc["notes"][0]["voice_hint"].is_object(), !drums);
+        assert_eq!(doc["channel"], if drums { 10 } else { 1 });
+        let midi = std::fs::read(result["midi_path"].as_str().unwrap()).unwrap();
+        let parsed = midly::Smf::parse(&midi).unwrap();
+        assert_eq!(parsed.tracks.len(), 1);
+        assert_eq!(parsed.tracks[0].len(), 4);
+    }
+}
+
 fn manager(root: PathBuf) -> Models {
     Models {
         config: root.join("config.json"),

@@ -1,6 +1,7 @@
 #include "ReidomEngine.h"
 #include "TimelineMap.h"
 #include "../audio/LocalSources.h"
+#include "../audio/AudioReview.h"
 
 #include <algorithm>
 #include "../audio/OfflineRenderer.h"
@@ -19,6 +20,7 @@ ReidomEngine::ReidomEngine() {
     project_ = ProjectState{};
     rebuildAudioSnapshot();
     if (juce::SystemStats::getEnvironmentVariable("REIDOM_OFFLINE", "")=="1") return;
+    realtimeEnabled_=true;
     audioError_ = audioDeviceManager_.initialiseWithDefaultDevices(0, 2);
     audioDeviceManager_.addAudioCallback(this);
     audioDeviceManager_.addMidiInputDeviceCallback({}, this);
@@ -27,15 +29,34 @@ ReidomEngine::ReidomEngine() {
 }
 
 ReidomEngine::~ReidomEngine() {
+    readAheadWorker_.request_stop();
+    readAheadWake_.signal();
     audioDeviceManager_.removeMidiInputDeviceCallback({}, this);
     audioDeviceManager_.removeAudioCallback(this);
     audioDeviceManager_.closeAudioDevice();
 }
 
 juce::var ReidomEngine::handle(const juce::var& request) {
-    std::scoped_lock lock(mutex_);
     const auto method = stringProperty(request, "method");
+    if (method=="document.audio_review" || method=="agent.audio_review") {
+        if (method=="agent.audio_review" && !authorizedAgent(request))
+            return error("connection_inactive","The MCP connection is not authorized");
+        try {return ok(audio::reviewAudio(request));}
+        catch(const juce::String& message) {return error("invalid_review_audio",message);}
+        catch(const std::exception& e) {return error("audio_review_failed",juce::String::fromUTF8(e.what()));}
+    }
+    // Import only consults the immutable agent credential and publishes files.
+    // It must never acquire the transport/project mutex while converting PCM.
+    if (method == "sources.import" || method == "agent.import_sound_source") {
+        if (method == "agent.import_sound_source" && !authorizedAgent(request))
+            return error("connection_inactive", "The MCP connection is not authorized");
+        try { return ok(reidom::audio::importLocalSource(stringProperty(request,"path"))); }
+        catch (const juce::String& message) { return error("invalid_sound_source",message); }
+        catch (const std::exception& e) { return error("import_failed",juce::String::fromUTF8(e.what())); }
+    }
+    std::scoped_lock lock(mutex_);
     std::erase_if(practiceRetired_,[](const auto& v){return v.use_count()==1;});
+    std::erase_if(retiredSnapshots_,[](const auto& v){return v.use_count()==1;});
     reapVst3();
     reconcileAudioInterruption();
     if (method.startsWith("practice.")) return practice(request);
@@ -57,16 +78,12 @@ juce::var ReidomEngine::handle(const juce::var& request) {
     }
     if (method == "edit.mode") return editMode(request);
     if (method == "document.get") return ok(document());
+    if (method == "document.review") return reviewArrangement(project_,request);
+    if (method == "agent.review") return reviewLibraryProject(request);
     if (method == "document.edit") return editDocument(request);
     if (method == "document.create") return createLibraryProject(request);
     if (method == "agent.status") return agentStatus(request);
     if (method == "sources.list") return ok(object({{"sources", reidom::audio::installedSounds()}}));
-    if (method == "sources.import" || method == "agent.import_sound_source") {
-        if (method == "agent.import_sound_source" && !authorizedAgent(request))
-            return error("connection_inactive", "The MCP connection is not authorized");
-        try { return ok(reidom::audio::importLocalSource(stringProperty(request,"path"))); }
-        catch (const juce::String& message) { return error("invalid_sound_source",message); }
-    }
     if (method == "document.library") return projectLibrary(request);
     const auto source = stringProperty(request, "source", "user");
     const auto writesProject = method == "project.import_midi" || method == "project.import_json" ||
@@ -308,6 +325,23 @@ bool ReidomEngine::selfTest() {
     const auto originalMaster=project_.master;
     if(!boolProperty(applyTestCommand("self-test-master","master.set_state",object({{"volume",0.4},{"mute",true}})),"ok") || project_.master.volume!=0.4 || !project_.master.mute)return false;
     if(!boolProperty(handle(object({{"method","history.undo"}})),"ok") || project_.master.volume!=originalMaster.volume || project_.master.mute!=originalMaster.mute)return false;
+    // Controllers precede note-on at the same frame, and restore on backward seeks.
+    {
+        namespace v=audio::vst3;
+        v::Automation automation;
+        automation.add(0,v::expression,0,72);
+        automation.add(0,v::expression,.001,95);
+        automation.add(1,v::bend,0,8192);
+        automation.prepare();
+        auto gate=std::make_unique<v::NoteGate>();
+        v::MidiBlock block;
+        for(int frame=0;frame<4;++frame) {
+            gate->automate(automation,frame==3?0.:frame*.0005);
+            gate->sample(block,frame);
+        }
+        if(block.controlCount!=5 || block.controls[2].value!=95 || block.controls[2].frame!=2 ||
+            block.controls[3].value!=72 || block.controls[3].frame!=3) return false;
+    }
     // Verify the shared realtime/WAV note evaluator without depending on an audio device.
     RenderTrack expressive;
     expressive.hasMidi = true;
@@ -319,7 +353,7 @@ bool ReidomEngine::selfTest() {
     reidom::audio::prepareMidiNotes(expressive,*TimelineMap::create({{0,60}},{{0,4,4}}));
     const auto probe = +[](BuiltinVoice, int, double, double, double phase) { return phase; };
     if (expressive.notes[0].endBeat != 2.0 || expressive.notes[1].endBeat != 1.25 ||
-        std::abs(reidom::audio::noteSample(expressive, expressive.notes[0], 1.75, 1.75, probe) - 0.08) > 1e-10)
+        std::abs(reidom::audio::noteSample(expressive, expressive.notes[0], 1.75, 1.75, probe).left - 0.08) > 1e-10)
         return false;
     expressive.gainFades = {{1.0, 2.0, false}};
     if (reidom::audio::gainAt(expressive.gainFades, 0.5) != 1.0 ||

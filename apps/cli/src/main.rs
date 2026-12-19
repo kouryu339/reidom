@@ -10,7 +10,8 @@ use std::{env, fs, path::Path, time::Duration};
 const HELP: &str = "reidom --version | check-update
 reidom update [--yes | --rollback]
 reidom create FILE [NAME] [BPM] | demo FILE
-reidom inspect FILE | snapshot FILE
+reidom inspect FILE | snapshot FILE | review FILE [--profile TRACK_ID drums|wind|solo_string|strings|bass|pitched]...
+reidom review-audio AUDIO [--reference SOLO_STEM | --backing ACCOMPANIMENT]
 reidom apply FILE COMMAND.json OUTPUT.reidom
 reidom render FILE OUTPUT.wav | midi FILE OUTPUT.mid
 reidom serve FILE [--write] [--offline]
@@ -85,6 +86,22 @@ fn run() -> Result<(), String> {
     }
     let path = Path::new(args.get(1).ok_or(HELP)?);
     let mut host = Session::new(op != "serve" || args.iter().any(|s| s == "--offline"))?;
+    if op == "review-audio" {
+        let local = |file: &Path| -> Result<String, String> {
+            std::path::absolute(file).map_err(|e| e.to_string())?
+                .to_str().map(str::to_owned).ok_or_else(|| "Invalid audio path".to_owned())
+        };
+        let mut request = json!({"method":"document.audio_review","path":local(path)?});
+        match args.len() {
+            2 => (),
+            4 if matches!(args[2].as_str(), "--reference" | "--backing") => {
+                request[&args[2][2..]] = json!(local(Path::new(&args[3]))?);
+            }
+            _ => return Err(HELP.into()),
+        }
+        println!("{}", host.engine.call(request)?);
+        return Ok(());
+    }
     if matches!(op, "create" | "demo") {
         let bpm = args
             .get(3)
@@ -99,6 +116,16 @@ fn run() -> Result<(), String> {
     host.load(path, op == "serve" && args.iter().any(|s| s == "--write"))?;
     let output = |i: usize| args.get(i).map(Path::new).ok_or(HELP);
     match op {
+        "review" => {
+            let mut profiles = serde_json::Map::new();
+            for flag in args[2..].chunks(3) {
+                if flag.len() != 3 || flag[0] != "--profile" || flag[1].is_empty()
+                    || profiles.insert(flag[1].clone(), json!(flag[2])).is_some() {
+                    return Err(HELP.into());
+                }
+            }
+            println!("{}", host.engine.call(json!({"method":"document.review","profiles":profiles}))?);
+        }
         "inspect" | "snapshot" => println!(
             "{}",
             host.engine

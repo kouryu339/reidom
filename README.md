@@ -2,7 +2,7 @@
 
 **A MIDI workstation you can play by hand or drive with a coding agent over MCP.**
 
-[简体中文](README.zh-CN.md) · [Windows downloads](https://github.com/kouryu339/reidom/releases/tag/v0.1.9) · [CLI & JavaScript](docs/cli-studio.md) · [Connect an agent](docs/dual-agent-integration.md)
+[简体中文](README.zh-CN.md) · [Windows downloads](https://github.com/kouryu339/reidom/releases/tag/v0.1.10) · [CLI & JavaScript](docs/cli-studio.md) · [Connect an agent](docs/dual-agent-integration.md)
 
 > **AI agents: [start here](#agent-setup)** · [Read the Reidom Skill](integrations/codex/skills/reidom/SKILL.md)
 >
@@ -19,12 +19,14 @@ Listen for the guitar entering in bar 5. In bar 7 the bass jumps up an octave an
 
 ## Get started
 
-[Windows x64 · v0.1.9](https://github.com/kouryu339/reidom/releases/tag/v0.1.9) — extract the entire ZIP before running. Updates use Ed25519 signatures, not Windows Authenticode. Install this release manually once, then use the root launcher. [Update guide](docs/portable-updates.md).
+**New in 0.1.10:** shape connected phrases with independent voices, load larger sample libraries, and check your work without changing it. Run `reidom review song.reidom` for score findings or `reidom review-audio mix.wav` for mix measurements. Agents can use `project_review` and `audio_review`. [Comparison modes and limits](integrations/codex/skills/reidom/references/audio.md#local-audio-review).
+
+[Windows x64 · v0.1.10](https://github.com/kouryu339/reidom/releases/tag/v0.1.10) — extract the entire ZIP before running. Updates use Ed25519 signatures, not Windows Authenticode. Install this release manually once, then use the root launcher. [Update guide](docs/portable-updates.md).
 
 | Edition | Choose it for | Start here |
 | --- | --- | --- |
-| [Desktop](https://github.com/kouryu339/reidom/releases/download/v0.1.9/Reidom-Desktop-0.1.9-windows-x64.zip) | A full workstation with a project library, built-in assistant and local MCP server | Run `Start-Reidom.cmd`. Requires WebView2. For the optional assistant, run `Start-Reidom.cmd --install-orbit`. |
-| [CLI + Studio JS](https://github.com/kouryu339/reidom/releases/download/v0.1.9/Reidom-CLI-0.1.9-windows-x64.zip) | Standalone MCP, file editing, offline rendering and the browser editor | Open PowerShell in the extracted folder. No Tauri window or Orbit service required. |
+| [Desktop](https://github.com/kouryu339/reidom/releases/download/v0.1.10/Reidom-Desktop-0.1.10-windows-x64.zip) | A full workstation with a project library, built-in assistant and local MCP server | Run `Start-Reidom.cmd`. Requires WebView2. For the optional assistant, run `Start-Reidom.cmd --install-orbit`. |
+| [CLI + Studio JS](https://github.com/kouryu339/reidom/releases/download/v0.1.10/Reidom-CLI-0.1.10-windows-x64.zip) | Standalone MCP, file editing, offline rendering and the browser editor | Open PowerShell in the extracted folder. No Tauri window or Orbit service required. |
 
 To open the project pictured above, save the [raw project](examples/signal-bloom.reidom?raw=true) as `signal-bloom.reidom` in the extracted CLI folder. Run:
 
@@ -63,7 +65,7 @@ Switch to **Score** to see the same passage in notation. Choose the full ensembl
 The following steps are for **Desktop connection requests only**. Reading this README does not authorize installations or edits.
 
 1. **Check first.** If the client already offers `reidom_status`, call it with `{}`. If it returns `connected: true` and the local Skill is available, read that Skill and skip installation. If Desktop is installed but closed, start it instead of reinstalling.
-2. **Install Desktop if missing.** On Windows x64, download the [Desktop ZIP](https://github.com/kouryu339/reidom/releases/download/v0.1.9/Reidom-Desktop-0.1.9-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/kouryu339/reidom/releases/download/v0.1.9/SHA256SUMS.txt) from the same release. Compare `Get-FileHash -Algorithm SHA256` with the Desktop entry. Stop on a mismatch. Extract the whole ZIP into a new, permanent, writable folder and run `Start-Reidom.cmd`. The desktop app requires WebView2; Orbit Runtime is optional. Keep Desktop running. No API key is needed for MCP.
+2. **Install Desktop if missing.** On Windows x64, download the [Desktop ZIP](https://github.com/kouryu339/reidom/releases/download/v0.1.10/Reidom-Desktop-0.1.10-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/kouryu339/reidom/releases/download/v0.1.10/SHA256SUMS.txt) from the same release. Compare `Get-FileHash -Algorithm SHA256` with the Desktop entry. Stop on a mismatch. Extract the whole ZIP into a new, permanent, writable folder and run `Start-Reidom.cmd`. The desktop app requires WebView2; Orbit Runtime is optional. Keep Desktop running. No API key is needed for MCP.
 3. **Install the dual-route Skill.** Copy the entire [Skill directory](integrations/codex/skills/reidom), including references. Add `references/app.json` from `%APPDATA%\ai.reidom.console\integrations\skills\reidom`. If missing, ask for the Desktop **Connect agent** prompt. Preserve local customizations. Older Desktop builds export MCP-only instructions; take just the locator from those builds.
 4. **Register MCP.** Follow `references/app.json` → `setup_path` → `agent-setup.json`. Use the manifest's exact `mcp.command` and `mcp.args` for the `reidom` stdio server. Preserve other entries. If an existing registration points elsewhere, confirm before replacing it. The adapter reads the private connection file; never open it, copy tokens or request credentials.
 5. **Verify in the client.** Load the `reidom` Skill and call `reidom_status` with `{}`. Report success only for `connected: true`. If tools are missing, report **registered, not verified** and ask the user to reload the client or start a new session. If the host is unavailable, reopen Desktop and retry. Do not create a test project.

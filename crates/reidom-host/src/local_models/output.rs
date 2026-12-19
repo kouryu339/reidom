@@ -69,7 +69,15 @@ pub fn publish(root: &Path, id: &str, model: &Model, bpm: f64, notes: &[Note]) -
     fs::create_dir_all(&dir)?;
     let mid = dir.join(if drums { "drums.mid" } else { "melody.mid" });
     let data = dir.join("notes.json");
-    let export = json!({"model":model.id,"bpm":bpm,"channel":channel,"notes":notes});
+    let mut export = json!({"model":model.id,"bpm":bpm,"channel":channel,"notes":notes});
+    if !drums {
+        let hints = super::voices::analyse(notes, bpm);
+        for (item, hint) in export["notes"].as_array_mut().unwrap().iter_mut().zip(hints) {
+            if let Some(hint) = hint {
+                item["voice_hint"] = serde_json::to_value(hint)?;
+            }
+        }
+    }
     fs::write(&data, serde_json::to_vec(&export)?)?;
     midi.save(&mid)?;
     Ok(json!({"midi_path":mid,"notes_path":data,"note_count":notes.len(),"bpm":bpm}))

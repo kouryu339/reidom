@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import {audioChecks,scoreChecks} from './test-review.mjs';
 
 assert(process.argv[2], 'Pass the path to bin/reidom.exe');
 const exe = resolve(process.argv[2]);
@@ -22,7 +23,7 @@ const creation = {name: '无头工程', request_id: uid()};
 let edit;
 async function session(restart) {
   const child = spawn(exe, args, {env, windowsHide: true, stdio: ['pipe','pipe','inherit']});
-  const timer = setTimeout(() => child.kill(), 60000);
+  const timer = setTimeout(() => child.kill(), 120000);
   const exit = once(child, 'close');
   const lines = createInterface({input: child.stdout})[Symbol.asyncIterator]();
   let id = 0;
@@ -44,7 +45,9 @@ async function session(restart) {
   try {
     await rpc('initialize', {protocolVersion:'2025-06-18', capabilities:{}, clientInfo:{name:'test', version:'1'}});
     send({method:'notifications/initialized'});
-    const names = (await rpc('tools/list')).tools.map(t=>t.name);
+    const tools=(await rpc('tools/list')).tools;
+    const names=tools.map(t=>t.name);
+    assert(tools.find(t=>t.name==='project_edit').inputSchema.properties.changes.items.properties.op.enum.includes('transform'));
     assert(names.includes('disband_separate'));
     const status = await tool('reidom_status');
     assert.equal(status.host, 'cli');
@@ -78,6 +81,8 @@ async function session(restart) {
       }
     }
     const wave=Buffer.alloc(44+4410);
+    assert(names.includes('audio_review'));
+    const audio=await audioChecks(root,tool);
     for (const [at,value] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']]) wave.write(value,at);
     for (const [at,value] of [[4,wave.length-8],[16,16],[24,22050],[28,44100],[40,wave.length-44]])
       wave.writeUInt32LE(value,at);
@@ -95,20 +100,88 @@ async function session(restart) {
     edit = {project_id, expected_revision:0, edit_epoch:0, request_id:uid(), reason:'Standalone test', changes:[
       {op:'upsert',target:'tracks',items:[{id:'piano',name:'Piano',instrument:'piano'}]},
       {op:'upsert',target:'clips',items:[{id:'phrase',track_id:'piano',name:'Phrase',start_beats:0,duration_beats:4,
-        notes:[{id:'note',pitch:64,start_beats:0,duration_beats:1,velocity:90}]}]},
+        notes:[{id:'note',pitch:64,start_beats:0,duration_beats:1,velocity:90},
+               {id:'third',pitch:67,start_beats:0,duration_beats:1,velocity:90},
+               {id:'carry',pitch:72,start_beats:3,duration_beats:1,velocity:90}]},
+        {id:'next',track_id:'piano',name:'Answer',start_beats:3.5,duration_beats:2,
+         notes:[{id:'repeat',pitch:72,start_beats:3.5,duration_beats:1,velocity:80}]}]},
     ]};
+    edit.changes.push({op:'transform',target:'notes',clip_id:'phrase',ids:['note'],
+      fields:{kind:'humanize',seed:5,timing_beats:0,velocity_range:20}});
     assert((await tool('project_edit',{...edit,mode:'validate'})).validated);
     assert.equal((await item()).revision, 0);
     await tool('project_edit',edit);
     await tool('project_edit',{...edit,request_id:uid()},true);
     assert.equal((await item()).revision, 1);
-    assert.equal((await json((await item()).archive_path)).document.project.tracks.length,1);
+    const project=(await json((await item()).archive_path)).document.project;
+    assert.equal(project.tracks.length,1);
+    assert.notEqual(project.clips[0].notes[0].velocity,90);
+    await tool('project_review',{project_id,expected_revision:0},true);
+    const review=await tool('project_review',{project_id,expected_revision:1});
+    assert.deepEqual(review.tracks[0].counts,{same_pitch_overlap:1});
+    assert.equal(review.tracks[0].examples[0].related.note_id,'carry');
+    assert.equal(review.tracks[0].examples[0].note.note_id,'repeat');
+    assert.equal(review.tracks[0].max_polyphony,2);
+    const request={project_id,expected_revision:1};
+    await tool('project_review',{...request,profiles:{missing:'drums'}},true);
+    await tool('project_review',{...request,profiles:{piano:'mystery'}},true);
+    const wind=await tool('project_review',{...request,profiles:{piano:'wind'}});
+    assert.equal(wind.tracks[0].counts.solo_polyphony,1);
+    assert.equal((await tool('project_review',request)).tracks[0].profile,'pitched');
+    assert.equal((await item()).revision,1);
     await tool('project_export',{project_id,expected_revision:0,format:'midi'},true);
     for (const format of ['midi','wav','reidom']) {
       const {path} = await tool('project_export',{project_id,expected_revision:1,format});
       assert((await stat(path)).size > 32);
       if (format === 'reidom') {
         assert.notEqual((await tool('project_import',{path})).id,project_id);
+        const cmd=join(root,'transform.json'), out=join(root,'edited.reidom');
+        await writeFile(cmd,JSON.stringify({type:'notes.transform',payload:{clip_id:'phrase',ids:['note'],
+          fields:{kind:'groove',grid_beats:.5,strength:1,offsets:[.05,0]}}}));
+        const cli=(...argv)=>{
+          const run=spawnSync(exe,argv,{env,windowsHide:true,encoding:'utf8',timeout:20000});
+          assert.equal(run.status,0,run.stderr);
+          return run.stdout;
+        };
+        cli('apply',path,cmd,out);
+        const checked=JSON.parse(cli('review-audio',audio.path,'--reference',audio.reference));
+        assert.deepEqual(checked.comparison,audio.same.comparison);
+        for(const field of ['integrated_lufs','rms_dbfs','true_peak_dbtp'])
+          assert(Math.abs(checked.input[field]-audio.same.input[field])<1e-8);
+        await scoreChecks(root,cli,await json(path));
+        const start=file=>JSON.parse(cli('inspect',file)).song.clips[0].notes[0].start_beats;
+        assert.deepEqual(JSON.parse(cli('review',path)).tracks,review.tracks);
+        assert.deepEqual(JSON.parse(cli('review',path,'--profile','piano','wind')).tracks,wind.tracks);
+        const solo=await json(path);
+        solo.project.tracks[0].monophonic=true;
+        solo.project.clips[1].start_beats=4;
+        solo.project.clips[1].notes[0].start_beats=4;
+        const soloFile=join(root,'solo.reidom');
+        await writeFile(soloFile,JSON.stringify(solo));
+        const report=JSON.parse(cli('review',soloFile)).tracks[0];
+        assert.deepEqual(report.counts,{mono_simultaneous_onset:1});
+        const line=solo.project.clips[1].notes;
+        solo.project.tracks[0].monophonic=false;
+        solo.project.time_signatures=[{start_beats:0,numerator:4,denominator:4},
+          {start_beats:4,numerator:6,denominator:8}];
+        solo.project.clips[1].start_beats=7;
+        line[0].start_beats=7;
+        line[0].performance={voice_id:'flute'};
+        line.push({...line[0],note_id:'upper',pitch:74});
+        const voices=join(root,'voices.reidom');
+        await writeFile(voices,JSON.stringify(solo));
+        const same=JSON.parse(cli('review',voices)).tracks[0];
+        assert.deepEqual(same.counts,{voice_collision:1});
+        assert.equal(same.examples[0].bar,3);
+        assert.equal(same.examples[0].note.start_beats,7);
+        line[1].performance={voice_id:'oboe'};
+        const separate=join(root,'separate.reidom');
+        await writeFile(separate,JSON.stringify(solo));
+        assert.equal(JSON.parse(cli('review',separate)).tracks[0].finding_count,0);
+        console.log('PASS: read-only CLI/MCP review, piano chord, solo, cross-clip overlap and exact boundary');
+        assert.equal(start(path),0);
+        assert.equal(start(out),.05);
+        console.log("PASS: standalone CLI apply + inspect leaves source untouched");
       } else {
         const bytes = await readFile(path);
         assert.equal(bytes.toString('ascii',0,4),format==='midi'?'MThd':'RIFF');

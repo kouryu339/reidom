@@ -90,16 +90,36 @@ private:
                 if (discontinuity || recover) instance.reset();
                 if (instrument) {
                     const auto& blockMidi=packet->midi;
-                    if (discontinuity || recover || blockMidi.reset) {
+                    const auto send=[&](int index,int value,int at) {
+                        if(index>=16*laneCount || at>=block || value<0) return;
+                        const int midiChannel=index/laneCount+1, lane=index%laneCount;
+                        if(lane==bend) midi.addEvent(juce::MidiMessage::pitchWheel(midiChannel,value&16383),at);
+                        else if(lane==pressure) midi.addEvent(juce::MidiMessage::channelPressureChange(midiChannel,value&127),at);
+                        else if(lane==keyswitch) {
+                            midi.addEvent(juce::MidiMessage::noteOn(midiChannel,value&127,uint8_t{100}),at);
+                            midi.addEvent(juce::MidiMessage::noteOff(midiChannel,value&127),at);
+                        } else {
+                            constexpr int cc[]={1,7,11,64};
+                            midi.addEvent(juce::MidiMessage::controllerEvent(midiChannel,cc[lane],value&127),at);
+                        }
+                    };
+                    const bool restore=discontinuity || recover;
+                    if (restore || blockMidi.reset) {
                         for (int channel=1;channel<=16;++channel) {
                             midi.addEvent(juce::MidiMessage::allNotesOff(channel),0);
                             midi.addEvent(juce::MidiMessage::allSoundOff(channel),0);
                         }
+                        if(!blockMidi.reset) for(int i=0;i<16*laneCount;++i)
+                            send(i,blockMidi.current[i],0);
                         if (!blockMidi.reset) for (int key=0;key<midiKeys;++key)
                             if (const auto velocity=blockMidi.held[key])
                                 midi.addEvent(juce::MidiMessage::noteOn(key/128+1,key%128,velocity),0);
                     }
                     recover=blockMidi.reset!=0;
+                    if(!recover) for(size_t i=0;i<std::min<size_t>(blockMidi.controlCount,blockMidi.controls.size());++i) {
+                        const auto& change=blockMidi.controls[i];
+                        if(change.frame || !restore) send(change.index,change.value,change.frame);
+                    }
                     if (!recover) for (uint32_t i=0;i<std::min<size_t>(blockMidi.count,blockMidi.events.size());++i) {
                         const auto& event=blockMidi.events[i];
                         const auto ch=event.key/128+1, pitch=event.key%128;

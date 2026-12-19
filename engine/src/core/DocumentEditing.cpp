@@ -1,6 +1,8 @@
 #include "ReidomEngine.h"
 #include "ProjectTiming.h"
 #include "SplitNotes.h"
+#include "MixSettings.h"
+#include "NoteTransform.h"
 #include <algorithm>
 #include "SongStructure.h"
 #include <cmath>
@@ -28,7 +30,8 @@ juce::var instrumentChoices() {
 }
 juce::var schemaFor(const juce::String& target) {
     if (target == "soundfont") return object({{"pack_id",rule("string",1,128)},{"preset",rule("integer",0,16511)}});
-    if (target == "master") return object({{"volume",rule("number",0,1.5)},{"mute",rule("boolean")}});
+    if (target == "master") return object({{"room_return",rule("number",0,1)},{"room_size",rule("number",0,1)},
+        {"bus_effects",rule("array")},{"limiter",rule("boolean")},{"bus_gains",rule("array")},{"volume",rule("number",0,1.5)},{"mute",rule("boolean")}});
     if (target == "eq") return object({{"enabled",rule("boolean")},{"low_gain_db",rule("number",-12,12)},{"mid_gain_db",rule("number",-12,12)},{"high_gain_db",rule("number",-12,12)}});
     if (target == "compressor") return object({{"enabled",rule("boolean")},{"threshold_db",rule("number",-48,0)},{"ratio",rule("number",1,12)}});
     if (target == "delay") return object({{"enabled",rule("boolean")},{"time_ms",rule("number",20,1500)},{"feedback",rule("number",0,0.82)},{"mix",rule("number",0,0.65)}});
@@ -52,6 +55,8 @@ juce::var schemaFor(const juce::String& target) {
     if (target == "vibrato") return object({{"rate_hz",rule("number",1,12)},
         {"delay_ms",rule("number",0,5000)},{"depth_cents",rule("number",0,100)}});
     if (target == "performance") return object({
+        {"ending",rule("string",1,8)},{"dynamics",rule("array")},{"articulation",rule("string",1,64)},
+        {"voice_id",rule("string",1,80)},{"transition_ms",rule("number",5,200)},
         {"legato",rule("boolean")},{"glide_ms",rule("number",0,1000)},{"gate",rule("number",.1,1)},
         {"sustain_beats",rule("number",0,8)},{"expression",rule("array")},{"pitch_bend",rule("array")},
         {"modulation",rule("array")},{"aftertouch",rule("array")},
@@ -64,6 +69,8 @@ juce::var schemaFor(const juce::String& target) {
         {"volume", rule("number", 0, 1.5)}, {"pan", rule("number", -1, 1)},
         {"mute", rule("boolean")}, {"solo", rule("boolean")},
         {"gain_fades", rule("array")},
+        {"bus",rule("integer",0,4)},{"room_send",rule("number",0,1)},{"articulation_map",rule("array")},
+        {"monophonic",rule("boolean")},{"voice_curves",rule("array")},
         {"gain_points", rule("array")},
         {"effects",object({{"type","object"},{"properties",schemaFor("effects")}})}});
     if (target == "clips") return object({
@@ -151,6 +158,8 @@ juce::var ReidomEngine::document(const ProjectState& project, int64_t epoch, boo
     for (const auto& track : project.tracks) {
         auto item = object({
         {"id", track.id}, {"name", track.name}, {"instrument", track.instrument},
+        {"monophonic",track.voices.monophonic},{"voice_curves",voiceCurves(track)},
+            {"bus",track.routing.group},{"room_send",track.routing.send},{"articulation_map",switchMap(track)},
         {"volume", track.volume}, {"pan", track.pan}, {"mute", track.mute}, {"solo", track.solo},
         {"gain_fades",reidom::audio::gainFadesVar(track.gainFades)},
         {"gain_points",reidom::audio::gainPointsVar(track.gainPoints)}, {"effects",effectSettingsVar(track.effects)}});
@@ -175,7 +184,7 @@ juce::var ReidomEngine::document(const ProjectState& project, int64_t epoch, boo
         {"song", object({{"name",project.name},{"tempo",project.transport.tempo},{"numerator",project.numerator},{"denominator",project.denominator},
             {"tempo_map",tempoMapVar(project)},{"time_signatures",timeSignaturesVar(project)},
             {"key_signature",project.keySignature},
-            {"master",object({{"volume",project.master.volume},{"mute",project.master.mute}})},
+            {"master",masterSettings(project.master)},
             {"sections",project.sections.clone()},{"markers",project.markers.clone()},{"chords",project.chords.clone()},{"tracks",array(tracks)},{"clips",array(clips)}})}});
 }
 
@@ -275,6 +284,39 @@ juce::var ReidomEngine::applyDocumentChanges(const ProjectState& project, const 
                 merge(*song.getDynamicObject(), *fields.getDynamicObject()); continue;
             }
             require(target == "tracks" || target == "clips" || target == "notes" || target == "sections" || target == "markers" || target == "chords", "unknown target");
+            if(op=="transform") {
+                require(target=="notes" && property(change,"items").isVoid(),"Transform requires notes, ids and fields");
+                auto clips=property(song,"clips");
+                auto* rows=clips.getArray();
+                const auto id=stringProperty(change,"clip_id");
+                auto* source=std::find_if(rows->begin(),rows->end(),[&](const auto& c){return stringProperty(c,"id")==id;});
+                require(source!=rows->end(),"Unknown transform clip");
+                check(*source,"clips",true);
+                Clip clip;
+                clip.start=doubleProperty(*source,"start_beats");
+                clip.duration=doubleProperty(*source,"duration_beats");
+                auto entries=property(*source,"notes");
+                for(const auto& value:*entries.getArray()) {
+                    check(value,"notes",true);
+                    Note n{stringProperty(value,"id"),intProperty(value,"pitch"),doubleProperty(value,"start_beats"),
+                           doubleProperty(value,"duration_beats"),intProperty(value,"velocity")};
+                    n.channel=intProperty(value,"channel",1);
+                    n.splitId=stringProperty(value,"split_id");
+                    if(auto failure=audio::readPerformance(property(value,"performance"),n.performance)) throw *failure;
+                    clip.notes.push_back(std::move(n));
+                }
+                if(auto failure=transformNotes(clip,property(change,"ids"),property(change,"fields"))) throw *failure;
+                size_t i=0;
+                for(auto& value:*entries.getArray()) {
+                    const auto& n=clip.notes[i++];
+                    auto* obj=value.getDynamicObject();
+                    obj->setProperty("start_beats",n.start);
+                    obj->setProperty("duration_beats",n.duration);
+                    obj->setProperty("velocity",n.velocity);
+                    if(n.performance) obj->setProperty("performance",n.performance->json.clone());
+                }
+                continue;
+            }
             auto collection = property(song, target.toRawUTF8());
             if (target == "notes") {
                 auto clips = property(song, "clips");
@@ -312,6 +354,7 @@ juce::var ReidomEngine::applyDocumentChanges(const ProjectState& project, const 
         ProjectState next = project;
         next.name = stringProperty(song, "name"); next.transport.tempo = doubleProperty(song, "tempo");
         next.keySignature = stringProperty(song,"key_signature",project.keySignature);
+        require(readBusSettings(property(song,"master"),next.master.bus),"Invalid master limiter, room settings or four-group mix");
         next.master.volume=doubleProperty(property(song,"master"),"volume",1);
         next.master.mute=boolProperty(property(song,"master"),"mute");
         next.numerator = intProperty(song,"numerator",4); next.denominator = intProperty(song,"denominator",4);
@@ -352,6 +395,8 @@ juce::var ReidomEngine::applyDocumentChanges(const ProjectState& project, const 
             else track.soundFont={};
             track.volume = doubleProperty(item, "volume", 0.85); track.pan = doubleProperty(item, "pan");
             track.mute = boolProperty(item, "mute"); track.solo = boolProperty(item, "solo");
+            require(readVoices(item,track.voices),"Invalid monophonic mode or voice curves");
+            require(readRouting(item,track),"Invalid track bus, room send or articulation map");
             readEffectSettings(track.effects,property(item,"effects"));
             if (const auto fades = property(item, "gain_fades"); !fades.isVoid())
                 if (auto failure = reidom::audio::readGainFades(fades, track.gainFades)) throw *failure;

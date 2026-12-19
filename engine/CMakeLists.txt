@@ -44,6 +44,9 @@ target_sources(reidom-engine PRIVATE
     src/core/ReidomEngine.cpp
     src/core/ReidomEngine.h
     src/core/ProjectCommands.cpp
+    src/core/NoteTransform.cpp
+    src/core/ArrangementReview.cpp
+    src/core/ReviewHarmony.cpp
     src/core/TrackMixCommands.cpp
     src/core/Vst3Commands.cpp
     src/core/NoteTiming.cpp
@@ -57,6 +60,7 @@ target_sources(reidom-engine PRIVATE
     src/core/MidiIO.cpp
     src/audio/PracticeBus.cpp
     src/audio/AudioFeedback.cpp
+    src/audio/AudioReview.cpp
     src/audio/MidiPlayback.cpp
     src/audio/NotePerformance.cpp
     src/audio/MidiRecording.cpp
@@ -64,6 +68,8 @@ target_sources(reidom-engine PRIVATE
     src/audio/TrackGainPoints.cpp
     src/audio/SamplerSound.cpp
     src/audio/LocalSources.cpp
+    src/audio/BankView.cpp
+    src/audio/BankReadAhead.cpp
     src/audio/SampleImport.cpp
     src/audio/SampleMapping.cpp
     src/audio/LegacyMapping.cpp
@@ -113,6 +119,10 @@ target_link_libraries(reidom-engine PRIVATE
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags
 )
+
+if(WIN32)
+    target_link_libraries(reidom-engine PRIVATE bcrypt)
+endif()
 
 install(TARGETS reidom-engine RUNTIME DESTINATION bin)
 

@@ -7,9 +7,22 @@ export function createMasterOutput({ getProject, execute, canEdit }) {
     mute = root.querySelector("[data-master-mute]");
   const output = root.querySelector("output");
   const panel = root.querySelector(".master-output-controls");
+  const rack=document.createElement("button");
+  rack.type="button";
+  rack.setAttribute("aria-haspopup","dialog");
+  rack.className="open-group-rack";
+  const meters=document.createElement("output");
+  meters.className="output-readings";
+  meters.textContent="— LUFS-M   ·   — dBTP";
+  panel.append(meters,rack);
   const flyout = bindDetailsOverlay(root, panel, { align: "start", gap: 10 });
   const manual = () => getProject().editing?.mode === "manual";
   const identity = () => JSON.stringify([getProject().project_id, getProject().editing?.edit_epoch]);
+  rack.onclick=()=>{
+    if(!canEdit()) return;
+    flyout.close();
+    openGroupRack({getProject,execute,canEdit,trigger:root.querySelector("summary")});
+  };
   let owner = identity();
   let applying = false;
   let editingVolume = false;
@@ -38,6 +51,7 @@ export function createMasterOutput({ getProject, execute, canEdit }) {
   root.querySelector("[data-master-reset]").onclick = () =>
     void submit({ volume: 1, mute: false });
   function render() {
+    rack.textContent=t("groupRack");
     const nextOwner = identity();
     if (nextOwner !== owner) {
       owner = nextOwner;
@@ -58,3 +72,5 @@ export function createMasterOutput({ getProject, execute, canEdit }) {
     root.querySelector("summary").focus();
   } };
 }
+import { openGroupRack } from "./group-rack.js";
+import { t } from "../../shared/i18n.js";

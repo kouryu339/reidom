@@ -1,7 +1,6 @@
 #include "LocalSources.h"
 #include "SampleImport.h"
 #include "../protocol/JsonUtils.h"
-#include <juce_cryptography/juce_cryptography.h>
 
 namespace reidom::audio {
 using namespace engine;
@@ -17,9 +16,6 @@ void publish(const juce::File& file, const void* data, size_t size) {
 }
 }
 
-juce::String localSourceId(const juce::MemoryBlock& bytes) {
-    return "local." + juce::SHA256(bytes).toHexString();
-}
 bool isLocalSource(const juce::String& id) {
     return id.length() == 70 && id.startsWith("local.") &&
         id.substring(6).containsOnly("0123456789abcdef");
@@ -54,22 +50,51 @@ juce::var importLocalSource(const juce::String& path) {
         file = file.getSiblingFile(name);
     }
     const auto size = file.getSize();
-    if (!file.hasFileExtension(samples::extensions) || file.isSymbolicLink() || size <= 0 || size > 128*1024*1024)
-        throw juce::String("Choose a supported instrument up to 128 MiB");
-    juce::MemoryBlock bytes;
-    juce::FileInputStream stream(file);
-    if (!stream.openedOk() || stream.readIntoMemoryBlock(bytes, static_cast<size_t>(size)) != static_cast<size_t>(size))
-        throw juce::String("Cannot read the selected file");
-    if (!file.hasFileExtension("sf2")) bytes = samples::convert(file,bytes);
-    if (bytes.getSize()>samples::limit) throw juce::String("Decoded instrument exceeds 128 MiB");
-    const auto presets = inspectSoundBank(bytes);
+    const bool sf2=file.hasFileExtension("sf2"), sfz=file.hasFileExtension("sfz");
+    const auto maxInput=sf2?samples::mappedLimit:sfz?1024u*1024:samples::limit;
+    if (!file.hasFileExtension(samples::extensions) || file.isSymbolicLink() || size <= 0 || size > static_cast<juce::int64>(maxInput))
+        throw juce::String("Unsupported instrument or oversized input: ")+file.getFileName();
+    juce::TemporaryFile staged(root.getChildFile("import.sf2"));
+    const auto temp=staged.getFile();
+    if (sf2) {
+        juce::FileInputStream input(file);
+        juce::FileOutputStream out(temp);
+        if(!input.openedOk() || !out.openedOk() || out.writeFromInputStream(input,size)!=size)
+            throw juce::String("Cannot stage SoundFont");
+        out.flush();
+        if(out.getStatus().failed()) throw out.getStatus().getErrorMessage();
+    } else {
+        juce::MemoryBlock bytes;
+        juce::FileInputStream stream(file);
+        if (!stream.openedOk() || stream.readIntoMemoryBlock(bytes, static_cast<size_t>(size)) != static_cast<size_t>(size))
+            throw juce::String("Cannot read the selected file");
+        if(sfz) {
+            juce::FileOutputStream out(temp,262144);
+            if(!out.openedOk()) throw out.getStatus().getErrorMessage();
+            samples::writeSfzBank(file,bytes,out);
+        } else {
+            bytes=samples::convert(file,bytes);
+            if(bytes.getSize()>samples::limit || !temp.replaceWithData(bytes.getData(),bytes.getSize()))
+                throw juce::String("Cannot stage decoded instrument (128 MiB limit)");
+        }
+    }
+    const auto length=temp.getSize();
+    if(length<=0 || length>samples::mappedLimit) throw juce::String("Invalid or oversized decoded bank");
+    juce::var presets;
+    juce::String id;
+    {
+        const auto view=openBank(temp,static_cast<size_t>(length));
+        if(!view.mapping) throw juce::String("Cannot verify staged bank");
+        presets=inspectSoundBank(view.bytes);
+        id=view.id;
+    }
     if (!presets.isArray()) throw juce::String("Unsupported sound bank: no playable PCM SF2 presets");
-    const auto id = localSourceId(bytes);
     const auto bank = root.getChildFile(id + ".sf2");
-    // Re-import also repairs a missing or damaged local copy.
-    if (file != bank) publish(bank, bytes.getData(), bytes.getSize());
+    const bool intact=!bank.isSymbolicLink() && bank.getSize()==length &&
+        openBank(bank,static_cast<size_t>(length)).id==id;
+    if (!intact && !temp.replaceFileIn(bank)) throw juce::String("Cannot publish bank; check disk space and open files");
     const auto entry = object({{"schema","reidom-library-entry/v1"},{"label",file.getFileNameWithoutExtension().substring(0,80)},
-        {"family",family},{"file_bytes",static_cast<juce::int64>(bytes.getSize())},{"presets",presets}});
+        {"family",family},{"file_bytes",length},{"presets",presets}});
     const auto json = juce::JSON::toString(entry, true);
     publish(root.getChildFile(id + ".json"), json.toRawUTF8(), json.getNumBytesAsUTF8());
     return object({{"id",id},{"label",property(entry,"label")},{"count",presets.size()},{"presets",presets},{"family",family}});

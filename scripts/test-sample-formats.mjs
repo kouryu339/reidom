@@ -93,11 +93,20 @@ export async function testFormats({rpc,reply,apply,root,track,clip,read}) {
   await writeFile(path("instrument.exs"),Buffer.concat([exs(0,bytes(128)),
     exs(1,bytes(104,[[1,60,1],[7,127,1]])),exs(3,sample)]));
   await bind("instrument.exs");
-  for(const value of ["sample=../soft.wav","sample=missing.wav","sample=soft.wav seq_position=2","sample=soft.wav hikey=300"]) {
+  for(const value of ["sample=../soft.wav","sample=missing.wav","sample=soft.wav seq_position=2","sample=soft.wav hikey=300",
+    "sample=soft.wav loop_mode=one_shot group=3 off_by=4","sample=soft.wav group=3 off_by=3",
+    "sample=soft.wav loop_mode=one_shot trigger=release","sample=soft.wav loop_mode=one_shot group=128 off_by=128"]) {
     await writeFile(path("invalid.sfz"),"<region> "+value);
     assert.equal((await reply({method:"sources.import",path:path("invalid.sfz")})).ok,false,value);
   }
-  await writeFile(path("层.sfz"),"<group> key=C4\n<region> hivel=90 sample=soft.wav\n<region> sample=hard note.flac lovel=91");
+  // Dense keys may exceed 24 regions, but not 24 candidates at the same velocity.
+  await writeFile(path("invalid.sfz"),"<group> key=60 loop_mode=one_shot\n<region> sample=soft.wav group=3 off_by=3\n<region> sample=soft.wav");
+  assert.equal((await reply({method:"sources.import",path:path("invalid.sfz")})).ok,false);
+  const dense=Array.from({length:127},(_,i)=>
+    "<region> lovel="+(i+1)+" hivel="+(i+1)+" sample="+(i<90?"soft.wav":"hard note.flac"));
+  await writeFile(path("invalid.sfz"),"<group> key=C4\n"+"<region> sample=soft.wav\n".repeat(25));
+  assert.equal((await reply({method:"sources.import",path:path("invalid.sfz")})).ok,false);
+  await writeFile(path("层.sfz"),"<group> key=C4 ampeg_dynamic=1 volume=25\n"+dense.join("\n"));
   await bind("层.sfz");
   await rename(path("soft.wav"),path("moved.wav"));
   await rename(path("hard note.flac"),path("moved.flac"));
@@ -126,7 +135,8 @@ export async function testFormats({rpc,reply,apply,root,track,clip,read}) {
   await writeFile(path("sub/art.sfz"),'<group> trigger=first\n<region> sample=moved.wav\n#include "joins.inc"');
   await writeFile(path("sub/joins.inc"),'<group> trigger=legato\n<region> sample=moved.flac');
   for(const invalid of ['#include "invalid.sfz"','#include "../outside.sfz"','#include "missing.inc"',
-    '<region> sample=moved.wav ampeg_release=-1','<region> sample=moved.wav trigger=release']) {
+    '<region> sample=moved.wav ampeg_release=-1','<region> sample=moved.wav trigger=invalid',
+    '<region> sample=moved.wav seq_length=0','<region> sample=moved.wav xfin_hicc1=128']) {
     await writeFile(path("invalid.sfz"),invalid);
     assert.equal((await reply({method:"sources.import",path:path("invalid.sfz")})).ok,false,invalid);
   }
@@ -161,4 +171,34 @@ export async function testFormats({rpc,reply,apply,root,track,clip,read}) {
   });
   assert(peaks[0]>peaks[1] && peaks[1]>0 && peaks[2]===0,JSON.stringify(peaks));
   console.log("PASS: nested SFZ, first/legato, separate channels, release",peaks);
+  // Same channel, overlapping parts. A continuation across clips must use the
+  // legato layer; a separate voice and a repeated pitch must re-attack.
+  const line={voice_id:"vn1",legato:true,transition_ms:75};
+  for(const n of phrase.notes) {
+    n.performance={...line};
+    n.channel=1;
+  }
+  phrase.notes[1].performance.voice_id="vn2";
+  phrase.notes[3].pitch=phrase.notes[2].pitch;
+  const answer={...phrase,clip_id:"answer",start_beats:3.1,duration_beats:.9,notes:phrase.notes.splice(5)};
+  phrase.duration_beats=3.1;
+  probe.clips.push(answer);
+  await rpc({method:"project.import_json",source:"restore",project:probe});
+  job=await rpc({method:"project.render_wav",output_path:path("voices.wav"),sample_rate:22050,bit_depth:16,start_beats:0,end_beats:4,tail_seconds:0});
+  for(let i=0;!job.complete && i<120;++i){
+    await delay(100);
+    job=await rpc({method:"render.status",job_id:job.job_id});
+  }
+  assert(job.success,job.error);
+  const voices=await readFile(path("voices.wav"));
+  const at=voices.indexOf("data")+8;
+  for(const [b,target] of [[.92,220],[1.93,220],[3.36,660]]) {
+    let count=0;
+    for(let i=at+4*Math.round(b*beat),end=i+4*1102;i<end;i+=4)
+      if(voices.readInt16LE(i)<0 && voices.readInt16LE(i+4)>=0) count++;
+    assert(Math.abs(count*20-target)<=20,JSON.stringify({b,hz:count*20,target}));
+  }
+  console.log("PASS: same-channel voice isolation, re-bow, cross-clip legato");
+  const {testPerformance}=await import("./test-performance-routing.mjs");
+  await testPerformance({rpc,reply,path,run,load,track,clip,saved});
 }

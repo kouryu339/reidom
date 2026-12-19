@@ -1,4 +1,5 @@
 #pragma once
+#include "SampleFrame.h"
 
 #include <array>
 #include <vector>
@@ -19,7 +20,7 @@ struct MidiPoint {
 
 struct MidiPlaybackChannel {
     std::vector<MidiPoint> modulation, pressure;
-    std::vector<MidiPoint> expression;
+    std::vector<MidiPoint> expression,volume,dynamics;
     std::vector<MidiPoint> pitch;
     std::vector<MidiPoint> pedal;
     std::vector<double> pedalUp;
@@ -28,7 +29,7 @@ struct MidiPlaybackChannel {
 using MidiPlayback = std::array<MidiPlaybackChannel, 16>;
 using Oscillator = double (*)(engine::BuiltinVoice, int, double, double, double);
 
-double noteSample(const engine::RenderTrack&, const engine::RenderNote&, double beat,
+Frame noteSample(const engine::RenderTrack&, const engine::RenderNote&, double beat,
                   double seconds, Oscillator) noexcept;
 void prepareMidiNotes(engine::RenderTrack&, const engine::TimelineMap&);
 void readMidiPlayback(engine::RenderTrack&, const juce::var& events);

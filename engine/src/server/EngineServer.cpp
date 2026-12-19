@@ -104,6 +104,10 @@ int runServer(int port, uint32_t parentPid) {
     juce::ignoreUnused(parentPid);
 #endif
     auto nextAudioCheck = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    std::atomic_bool importing{false};
+    std::jthread importer;
+    std::atomic_bool reviewing{false};
+    std::jthread reviewer;
     while (!engine.shouldStop() && !parentGone.load()) {
         const auto now = std::chrono::steady_clock::now();
         if (now >= nextAudioCheck) {
@@ -118,12 +122,30 @@ int runServer(int port, uint32_t parentPid) {
         juce::var request;
         const auto parseResult = juce::JSON::parse(readRequest(*client), request);
         const auto authorized = token.isEmpty() || matchesToken(token, stringProperty(request, "_token"));
+        const auto method = stringProperty(request,"method");
+        const bool review=method=="document.audio_review" || method=="agent.audio_review";
+        if (authorized && parseResult.wasOk() && (review || method=="sources.import" || method=="agent.import_sound_source")) {
+            auto& busy=review?reviewing:importing;
+            auto& worker=review?reviewer:importer;
+            if (busy.exchange(true)) {
+                writeResponse(*client,review?
+                    "{\"ok\":false,\"error\":{\"code\":\"review_busy\",\"message\":\"Wait for the current audio review to finish\"}}\n":
+                    "{\"ok\":false,\"error\":{\"code\":\"import_busy\",\"message\":\"Wait for the current sound import to finish\"}}\n");
+                continue;
+            }
+            worker=std::jthread([&engine,&busy,request,connection=std::move(client)] {
+                const auto result=engine.handle(request);
+                writeResponse(*connection,juce::JSON::toString(result,true)+"\n");
+                connection->close();
+                busy.store(false);
+            });
+            continue;
+        }
         auto response = !authorized
             ? object({{"ok", false}, {"error", object({{"code", "unauthorized"}, {"message", "Desktop engine authentication required"}})}})
             : parseResult.wasOk()
             ? engine.handle(request)
             : object({{"ok", false}, {"error", object({{"code", "invalid_json"}, {"message", parseResult.getErrorMessage()}})}});
-        const auto method = stringProperty(request,"method");
         if (method == "engine.health" && boolProperty(response,"ok"))
             if (auto* health = property(response, "result").getDynamicObject())
                 health->setProperty("desktop_authenticated", token.isNotEmpty());

@@ -1,4 +1,5 @@
 #include "OfflineRenderer.h"
+#include "Loudness.h"
 #include "../core/ReidomEngine.h"
 #include "NoteSchedule.h"
 #include <algorithm>
@@ -125,13 +126,22 @@ void renderToFile(std::stop_token stop, std::shared_ptr<RenderJob> job,
             }
             latency=std::max(latency,(fx[i]?fx[i]->processingLatency():0)+(synth[i]?synth[i]->processingLatency():0));
         }
-        const auto total=frames+latency;
+        MixBus bus;
+        bus.prepare(options.sampleRate);
+        const bool limiter=!job->stems && snapshot->bus.limiter;
+        const int compensation=latency+(limiter?MixBus::latency:0);
+        const auto total=frames+compensation;
+        bus.configure(snapshot->bus);
+        std::array<MixFrame,blockSize> groups{};
+        TruePeak detector;
+        double energy=0;
+        Loudness meter(options.sampleRate);
         for (int64_t offset = 0; offset < total; offset += blockSize) {
             if (stop.stop_requested() || job->cancel.load())
                 throw juce::String("Export cancelled");
             const auto count = static_cast<int>(std::min<int64_t>(blockSize, total - offset));
-            const auto skip=static_cast<int>(std::clamp<int64_t>(latency-offset,0,count));
-            if (!job->stems) mix.clear();
+            const auto skip=static_cast<int>(std::clamp<int64_t>(compensation-offset,0,count));
+            if (!job->stems) std::fill_n(groups.begin(),count,MixFrame{});
             const auto beginBeat = timeline.beatAtSeconds(from + static_cast<double>(offset) / options.sampleRate);
             const auto endBeat = timeline.beatAtSeconds(from + static_cast<double>(offset + count) / options.sampleRate);
             for (int i=0;i<count;++i) beats[static_cast<std::size_t>(i)] =
@@ -150,12 +160,13 @@ void renderToFile(std::stop_token stop, std::shared_ptr<RenderJob> job,
                     for (int j=0;j<vst3::block;++j) {
                         if (j<length && beats[at+j]<options.endBeat) {
                             const auto beat=beats[at+j];
+                            gates[t]->automate(track.automation,beat);
                             for (auto i=first;i<last;++i) {
                                 const auto& note=track.notes[i];
                                 if (beat>=note.startBeat && beat<note.endBeat)
                                     gates[t]->add(note.channel,note.pitch,note.velocity,i+1);
                             }
-                        }
+                        } else gates[t]->automate(track.automation,-1.);
                         gates[t]->sample(midi,j);
                     }
                     const auto beat=beats[at];
@@ -180,18 +191,16 @@ void renderToFile(std::stop_token stop, std::shared_ptr<RenderJob> job,
                         std::ceil((audibleEnd - from) * options.sampleRate));
                     const auto begin = std::max(offset, noteStart),
                                end = std::min(offset + count, noteEnd);
+                    const auto panL=std::sqrt((1.0 - note.pan) * 0.5);
+                    const auto panR=std::sqrt((1.0 + note.pan) * 0.5);
                     for (auto frame = begin; frame < end; ++frame) {
-                        const auto index = static_cast<int>(frame - offset);
-                        const auto beat = beats[static_cast<std::size_t>(index)];
+                        const auto sample = static_cast<int>(frame - offset);
+                        const auto beat = beats[static_cast<std::size_t>(sample)];
                         if (beat < note.startBeat || beat >= note.audibleEndBeat || frame>=frames)
                             continue;
                         const auto value = noteSample(track, note, beat, from + static_cast<double>(frame) / options.sampleRate, oscillator);
-                        scratch.addSample(
-                            0, index,
-                            static_cast<float>(value * std::sqrt((1.0 - note.pan) * 0.5)));
-                        scratch.addSample(
-                            1, index,
-                            static_cast<float>(value * std::sqrt((1.0 + note.pan) * 0.5)));
+                        scratch.addSample(0,sample,static_cast<float>(value.left * panL));
+                        scratch.addSample(1,sample,static_cast<float>(value.right * panR));
                     }
                 }
                 for (int sample = 0; sample < count; ++sample) {
@@ -223,26 +232,41 @@ void renderToFile(std::stop_token stop, std::shared_ptr<RenderJob> job,
                     scratch.setSample(0,sample,left); scratch.setSample(1,sample,right);
                 }
                 if (!job->stems) {
-                    for (int ch=0;ch<2;++ch) mix.addFrom(ch,0,scratch,ch,0,count);
+                    for(int i=0;i<count;++i)
+                        groups[i].add(scratch.getSample(0,i),scratch.getSample(1,i),track.routing,snapshot->bus);
                 } else if (skip<count && !files.writers[static_cast<std::size_t>(stemForTrack[t])]->writeFromAudioSampleBuffer(scratch,skip,count-skip)) {
                     throw juce::String("WAV write failed; check free disk space");
                 }
             }
             if (!job->stems) {
-                for (int channel = 0; channel < 2; ++channel)
-                    for (int sample = 0; sample < count; ++sample)
-                        mix.setSample(channel, sample, std::tanh(mix.getSample(channel, sample) *
-                            static_cast<float>(snapshot->masterGain)));
+                for(int i=0;i<count;++i) {
+                    double l=0,r=0;
+                    bus.sum(groups[i],snapshot->bus,l,r);
+                    l*=snapshot->masterGain; r*=snapshot->masterGain;
+                    bus.process(l,r,limiter);
+                    if(i>=skip) {
+                        job->peak=std::max({job->peak,std::abs(l),std::abs(r)});
+                        energy+=l*l+r*r;
+                        meter.push(l,r);
+                        job->truePeak=std::max(job->truePeak,detector.push(l,r));
+                    }
+                    mix.setSample(0,i,static_cast<float>(l));
+                    mix.setSample(1,i,static_cast<float>(r));
+                }
                 if (skip<count && !files.writers.front()->writeFromAudioSampleBuffer(mix, skip, count-skip))
                     throw juce::String("WAV write failed; check free disk space");
             }
             job->progress.store(static_cast<double>(offset + count) / static_cast<double>(total));
         }
+        if(!job->stems) for(int i=0;i<TruePeak::taps;++i)
+            job->truePeak=std::max(job->truePeak,detector.push(0,0));
         files.finishWriters();
         std::scoped_lock commitLock(job->commitMutex);
         if (job->cancel.load() || stop.stop_requested())
             throw juce::String("Export cancelled");
         files.publish();
+        job->lufs=meter.integrated();
+        if(!job->stems && frames>0) job->rms=std::sqrt(energy/(2.*frames));
         job->success.store(true);
         job->complete.store(true);
     } catch (const juce::String &failure) {
@@ -350,6 +374,10 @@ juce::var ReidomEngine::renderStatus(const juce::var &request) const {
          {"success", done && renderJob_->success.load()},
          {"cancelled", done && renderJob_->cancel.load() && !renderJob_->success.load()},
          {"error", done ? renderJob_->failure : juce::String{}},
+         {"integrated_lufs",done && renderJob_->success.load() && renderJob_->lufs>-160 ? juce::var(renderJob_->lufs) : juce::var{}},
+         {"true_peak_dbtp",done && renderJob_->success.load() && !renderJob_->stems ? juce::var(20*std::log10(std::max(1.e-8,renderJob_->truePeak))) : juce::var{}},
+         {"peak_dbfs",done && renderJob_->success.load() && !renderJob_->stems ? juce::var(20*std::log10(std::max(1.e-8,renderJob_->peak))) : juce::var{}},
+         {"rms_dbfs",done && renderJob_->success.load() && !renderJob_->stems ? juce::var(20*std::log10(std::max(1.e-8,renderJob_->rms))) : juce::var{}},
          {"file_count", renderJob_->fileCount},
          {"file_path", done && renderJob_->success.load() && !renderJob_->stems ? renderJob_->path : juce::String{}},
          {"directory_path", done && renderJob_->success.load() && renderJob_->stems ? renderJob_->path : juce::String{}}}));

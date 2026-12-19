@@ -44,9 +44,16 @@ std::optional<juce::String> readPerformance(const juce::var& input, PerformanceP
         const auto key = field.name.toString();
         const auto& v = field.value;
         if (key == "gate" && valid(v,.1,1)) p->gate = v;
+        else if (key == "voice_id" && v.isString() && v.toString().trim().isNotEmpty() &&
+                 v.toString().length() <= 80 && v.toString() == v.toString().trim()) p->voiceId = v.toString();
+        else if (key=="ending" && v.isString() && (v.toString()=="breath" || v.toString()=="rebow"))
+            p->rest=v.toString()=="breath" ? .115 : .035;
+        else if (key == "transition_ms" && valid(v,5,200)) p->transition = double(v)/1000.;
         else if (key == "legato" && v.isBool()) p->legato = bool(v);
         else if (key == "glide_ms" && valid(v,0,1000)) p->glide = double(v)/1000;
         else if (key == "sustain_beats" && valid(v,0,8)) p->sustain = v;
+        else if (key=="articulation" && v.isString() && v.toString().trim().isNotEmpty() && v.toString().length()<=64) p->articulation=v.toString();
+        else if (key=="dynamics" && curve(v,p->dynamics)) continue;
         else if (key == "expression" && curve(v,p->expression)) continue;
         else if (key == "pitch_bend" && curve(v,p->bend,true)) continue;
         else if (key == "modulation" && curve(v,p->modulation)) continue;
@@ -70,20 +77,54 @@ juce::var withPerformance(juce::var item, const PerformancePtr& p) {
     if (p) item.getDynamicObject()->setProperty("performance",p->json.clone());
     return item;
 }
+double transitionFor(const juce::String& instrument) {
+    if(instrument=="starter.cello" || instrument=="starter.contrabass") return .13;
+    if(instrument=="starter.viola") return .105;
+    if(instrument=="starter.flute" || instrument=="starter.piccolo") return .045;
+    if(instrument=="starter.clarinet" || instrument=="starter.oboe" || instrument=="starter.bassoon") return .065;
+    if(instrument=="starter.horn" || instrument=="starter.trombone" || instrument=="starter.tuba") return .115;
+    if(instrument=="starter.trumpet") return .08;
+    return .085;
+}
+
+// Performance rules affect sounding length only, never MIDI timestamps.
+double phraseLength(const PerformancePtr& p,double duration) noexcept {
+    if(!p || duration<=0 || p->rest==0) return duration;
+    return duration-std::min(duration*.35,p->rest);
+}
+bool mayJoin(const PerformancePtr& prev,const PerformancePtr& next,double gap) noexcept {
+    if(prev && prev->rest>0) return false;
+    if(prev && next && prev->articulation!=next->articulation) return false;
+    return voiceId(next).isEmpty() || (gap<=.06 && gap>=-.15);
+}
 double connectNotes(const PerformancePtr& a, Gesture& first, int from,
-                    const PerformancePtr& b, Gesture& second, int to, double duration) {
+                    const PerformancePtr& b, Gesture& second, int to, double duration, double spacing, double profile) {
+    if (voiceId(a)!=voiceId(b) || spacing<=0 || duration<=0) return 0;
     if (b && b->glide > 0) second.slide = std::exp2((from-to)/12.)-1;
     if (!a || !b || !a->legato || !b->legato) return 0;
-    first.fadeOut = second.fadeIn = std::min(.022,duration*.3);
+    if (b->voiceId.isEmpty() && b->transition==0)
+        return first.fadeOut = second.fadeIn = std::min(.022,duration*.3);
+    // Same-pitch repetitions need a fresh attack. Short runs and wide jumps
+    // should not spend most of the destination note in the crossfade.
+    if (from==to) return 0;
+    const auto interval = std::abs(to-from);
+    const auto target = (b->transition>0 ? b->transition : profile) * std::clamp(1.-.045*(interval-2),.45,1.);
+    second.phaseAge=first.phaseAge+spacing;
+    first.equalPower = second.equalPower = true;
+    first.fadeOut = second.fadeIn = std::min({target,duration*.3,spacing*.35});
     return first.fadeOut;
+}
+double dynamicsAt(const PerformancePtr& p,double position,double fallback) noexcept {
+    return p ? sample(p->dynamics,position,fallback) : fallback;
 }
 void applyPerformance(const Performance& p, const Gesture& g, double t, double length,
                       double& phase, double& gain) noexcept {
     if (length <= 0) return;
     const double x = t/length;
     gain *= sample(p.expression,x,1) * (1 + .25*sample(p.pressure,x,0));
-    if (g.fadeIn > 0) gain *= std::min(1.,t/g.fadeIn);
-    if (g.fadeOut > 0) gain *= std::clamp((length-t)/g.fadeOut,0.,1.);
+    const auto fade=[&](double x){return g.equalPower ? std::sin(juce::MathConstants<double>::halfPi*x) : x;};
+    if (g.fadeIn > 0 && t<g.fadeIn) gain *= fade(t/g.fadeIn);
+    if (g.fadeOut > 0 && t>length-g.fadeOut) gain *= fade(std::max(0.,length-t)/g.fadeOut);
     phase += length*sample(p.bend,x,0,true);
     const auto glide = std::min(length,p.glide);
     if (glide > 0) {
@@ -91,10 +132,10 @@ void applyPerformance(const Performance& p, const Gesture& g, double t, double l
         phase += g.slide*u*(1-.5*u/glide);
     }
     const auto depth = p.depth + 35*sample(p.modulation,x,0);
-    const auto age = t - (p.depth > 0 ? p.delay : 0);
+    const auto age = t + g.phaseAge - (p.depth > 0 ? p.delay : 0);
     if (depth > 0 && age > 0) {
         const auto omega = juce::MathConstants<double>::twoPi*p.rate;
-        phase += depth*.00057762265*(1-std::cos(omega*age))/omega;
+        phase += depth*.00057762265*(std::cos(omega*std::max(0.,age-t))-std::cos(omega*age))/omega;
     }
 }
 }

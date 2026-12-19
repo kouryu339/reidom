@@ -1,6 +1,6 @@
 ---
 name: reidom
-description: Use Reidom to compose or edit music (编曲、音轨、音符), process independent .reidom files headlessly via CLI, export WAV/MIDI, or work with either a headless CLI workspace or the Desktop library via MCP. Also for Reidom setup, stem separation, transcription and sound import. Not for application source changes.
+description: Use Reidom to compose, edit or review music (编曲、音轨、音符、编曲检查、混音分析), compare isolated melodies, process .reidom files via CLI, export WAV/MIDI, or use CLI or Desktop MCP. Also for Reidom setup, stem separation, transcription and sound import. Not for application source changes.
 ---
 
 # Reidom
@@ -65,6 +65,12 @@ For a new work in the selected library, call `project_create` with its `name`, a
 
 Describe the actual change by section and instrument. Do not claim playback, audio quality, or export without evidence.
 
+## Separate musical voices before arranging
+
+Stem count is not track count. Trace strings, winds and brass through chords and clip boundaries. Check solos for sustained polyphony. Separate instruments needing independent sound or mix; keep compatible divisi on one track. Preserve intentional double stops, piano chords, guitar resonance and percussion.
+
+If the host schema supports it, use stable track-local IDs on the same MIDI channel across clips, e.g. `"performance":{"voice_id":"vn1","legato":true,"transition_ms":85}`. Mark both notes of a connected pair. Destination transition (5–200 ms) shortens for brief notes and leaps. Try 45–65 ms for flute/clarinet, 80–100 for violin, 100–140 for cello/horn. Leave gaps for breaths and bow changes. Match adjacent expression curve endpoints and preserve existing performance fields.
+
 ## Check sections and phrases before mixing
 
 Plan form before writing clips and revisit boundaries after refining notes. Distinguish song sections (changes in function, harmony, recurring themes or texture), phrases (breaths, pickups, cadences and answers within each part), and clips (editable units). Follow meter and tempo changes. Four or eight bars are hypotheses, not cut points. For transcription verify against the recording, not model windows or gaps in one stem.
@@ -72,6 +78,14 @@ Plan form before writing clips and revisit boundaries after refining notes. Dist
 For full works, write meaningful, ordered, non-overlapping sections when supported. Group each part into independently editable musical ideas; avoid both one song-long clip and fragments for every short rest. Let a pickup belong to its upcoming phrase, a held bass cross the chorus boundary and an answering guitar enter late. Leave inactive passages empty. Do not force all tracks to split together.
 
 Review both sides of transitions in context. Keep notes inside their clips; move a clip boundary or keep the phrase together rather than truncating, duplicating or retriggering a sustained note. When regrouping existing notes preserve absolute timing, durations and performance. Check for lost pickups, unintended gaps or overlaps and repeated-section variations. Flag ambiguous boundaries rather than inventing precision.
+
+## Review without changing the music
+
+Check actual CLI help or MCP tools, not a version number. For a review request, inspect without writing. For a full arrangement or refined transcription, review after note edits and recheck after relevant corrections. Use `review FILE` for a standalone project or `project_review` with the exact project_id and expected_revision for an MCP library. On revision conflict reread and discard stale findings. For external sounds, specify known playing families for this check only, e.g. `"profiles":{"vn":"solo_string","kit":"drums"}`. Do not guess from the number of stems.
+
+Read `playback` first (lost notes or unavailable sounds). Treat `listen` as hypotheses: cite bar, seconds and note IDs, audition surrounding music and check intentional divisi, inversions, dissonance and pickups. Inspect counts, not just the three examples per issue per track. A score review does not hear the render, pedal or effects. Do not try to drive findings to zero.
+
+For audio checks use [audio review](references/audio.md#local-audio-review) on existing or authorized renders of the verified revision. Separate measured evidence from listening. If review tools are unavailable, use score inspection or actual listening where possible and state the gaps. Do not install updates, upload audio or switch hosts just to run a check. In an editing task correct supported issues in scope and compare the same passage again; stop when remaining choices are subjective or evidence is insufficient.
 
 ## Finish the sound before delivery
 

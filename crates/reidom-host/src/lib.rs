@@ -174,15 +174,33 @@ impl EngineState {
         Ok(health)
     }
 
-    fn request(&self, mut request: Value) -> Result<Value, String> {
+    // Capture the authenticated endpoint under the desktop lock, then release
+    // the lock before waiting on the independent sample importer.
+    pub fn prepare_sound_import(&mut self, path: PathBuf) -> Result<impl FnOnce() -> Result<Value, String> + Send + 'static, String> {
+        self.ensure_running()?;
+        let address = self.address();
+        let token = self.token.clone();
+        Ok(move || Self::send(address, &token, json!({"method":"sources.import","path":path})))
+    }
+
+    fn request(&self, request: Value) -> Result<Value, String> {
+        Self::send(self.address(), &self.token, request)
+    }
+
+    fn send(address: SocketAddr, token: &str, mut request: Value) -> Result<Value, String> {
+        let seconds = match request["method"].as_str().unwrap_or_default() {
+            "sources.import" | "document.audio_review" => 300,
+            "project.import_json" | "document.library" | "document.edit" | "command.apply" => 60,
+            _ => 10,
+        };
         request
             .as_object_mut()
             .ok_or("Expected an engine request object")?
-            .insert("_token".into(), json!(self.token));
-        let mut stream = TcpStream::connect_timeout(&self.address(), CONNECT_TIMEOUT)
+            .insert("_token".into(), json!(token));
+        let mut stream = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT)
             .map_err(|error| format!("connect JUCE engine: {error}"))?;
         stream
-            .set_read_timeout(Some(Duration::from_secs(10)))
+            .set_read_timeout(Some(Duration::from_secs(seconds)))
             .map_err(|error| format!("configure JUCE engine read timeout: {error}"))?;
         let mut bytes = serde_json::to_vec(&request)
             .map_err(|error| format!("encode JUCE engine request: {error}"))?;

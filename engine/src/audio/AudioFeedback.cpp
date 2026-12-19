@@ -1,12 +1,17 @@
 #include "../core/ReidomEngine.h"
+#include "../core/MixSettings.h"
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 namespace reidom::engine {
 std::optional<juce::String> ReidomEngine::setMaster(const juce::var &payload) {
     if (!payload.isObject())
         return "Expected master settings";
     for (const auto &item : payload.getDynamicObject()->getProperties()) {
+        if (item.name==juce::Identifier("bus_effects") || item.name==juce::Identifier("room_size") ||
+            item.name==juce::Identifier("room_return")) continue;
+        if (item.name==juce::Identifier("limiter") || item.name==juce::Identifier("bus_gains")) continue;
         if (item.name == juce::Identifier("mute")) {
             if (!item.value.isBool())
                 return "Master mute must be boolean";
@@ -18,6 +23,9 @@ std::optional<juce::String> ReidomEngine::setMaster(const juce::var &payload) {
         } else
             return "Unknown master setting";
     }
+    auto bus=project_.master.bus;
+    if(!readBusSettings(payload,bus)) return "Invalid master limiter, room settings or group rack";
+    project_.master.bus=bus;
     project_.master.volume = doubleProperty(payload, "volume", project_.master.volume);
     project_.master.mute = boolProperty(payload, "mute", project_.master.mute);
     return std::nullopt;
@@ -90,10 +98,20 @@ juce::var ReidomEngine::audioTelemetry() const {
     std::vector<juce::var> inserts;
     const auto snapshot = audioSnapshot_.load();
     const auto current = snapshot && snapshot->generation == meterGeneration_.load();
+    std::set<const audio::SoundFontBank*> banks;
+    juce::int64 bytes=0,mapped=0;
     if (snapshot)
-        for (std::size_t i = 0; i < snapshot->tracks.size() && i < trackPeaks_.size(); ++i)
-            tracks.push_back(object({{"track_id", snapshot->tracks[i].id},
+        for (std::size_t i = 0; i < snapshot->tracks.size() && i < trackPeaks_.size(); ++i) {
+            const auto& track=snapshot->tracks[i];
+            const auto size=static_cast<juce::int64>(audio::residentBankBytes(track.soundFont));
+            const auto fileBytes=static_cast<juce::int64>(audio::mappedBankBytes(track.soundFont));
+            if(track.soundFont.bank && banks.insert(track.soundFont.bank.get()).second) {
+                bytes+=size;
+                mapped+=fileBytes;
+            }
+            tracks.push_back(object({{"track_id",track.id},{"bank_bytes",size},{"mapped_bank_bytes",fileBytes},
                                      {"peak", current ? trackPeaks_[i].load() : 0.0f}}));
+        }
     for (const auto& track : project_.tracks) {
         if (track.vst3.id.isNotEmpty())
             inserts.push_back(object({{"track_id",track.id},{"status",vst3Status(track,false)}}));
@@ -105,7 +123,12 @@ juce::var ReidomEngine::audioTelemetry() const {
                       {"revision", project_.revision}, {"edit_epoch", editEpoch_},
                       {"library_generation", libraryGeneration_},
                       {"vst3",array(inserts)},
+                      {"callback",callbackLoad_.report()},{"unique_bank_bytes",bytes},{"unique_mapped_bank_bytes",mapped},
+                      {"prefetch_page_touches",static_cast<juce::int64>(prefetchTouches_.load())},
+                      {"prefetch_budget_hits",static_cast<juce::int64>(prefetchLimits_.load())},
                       {"practice_peak", practicePeak_.load(std::memory_order_relaxed)},
+                      {"momentary_lufs", current ? momentary_.load() : -160.f},
+                      {"true_peak", current ? truePeak_.load() : 0.f},
                       {"master_peak", current ? masterPeak_.load() : 0.0f},
                       {"clipping", current && masterPeak_.load() >= 1.0f},
                       {"tracks", array(tracks)}}));

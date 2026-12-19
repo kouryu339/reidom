@@ -1,5 +1,6 @@
 ﻿#include "ReidomEngine.h"
 
+#include "MixSettings.h"
 #include <algorithm>
 #include "SongStructure.h"
 #include "SplitNotes.h"
@@ -47,6 +48,7 @@ juce::var ReidomEngine::decodeProject(const juce::var& value, ProjectState& load
         if (!master.isObject()) return error("invalid_master","Expected master settings object");
         const auto volume = property(master,"volume"), mute = property(master,"mute");
         if ((!volume.isVoid() && ((!volume.isInt()&&!volume.isInt64()&&!volume.isDouble()) || !std::isfinite(doubleProperty(master,"volume",-1)) || doubleProperty(master,"volume",-1)<0 || doubleProperty(master,"volume",-1)>1.5)) || (!mute.isVoid() && !mute.isBool())) return error("invalid_master","Invalid master volume or mute");
+        if(!readBusSettings(master,loaded.master.bus)) return error("invalid_master","Invalid group effects, room settings, bus gains or limiter");
         loaded.master.volume=doubleProperty(master,"volume",1); loaded.master.mute=boolProperty(master,"mute");
     }
     // Older snapshots emitted synthetic sections; do not migrate those as music.
@@ -135,6 +137,8 @@ juce::var ReidomEngine::decodeProject(const juce::var& value, ProjectState& load
             track.monitor = boolProperty(item, "monitor");
             track.volume = std::clamp(doubleProperty(item, "volume", 0.85), 0.0, 1.5);
             track.pan = std::clamp(doubleProperty(item, "pan", 0.0), -1.0, 1.0);
+            if(!readVoices(item,track.voices)) return error("invalid_voices","Invalid monophonic mode or voice curves");
+            if(!readRouting(item,track)) return error("invalid_routing","Invalid bus, room send or articulation map");
             readEffectSettings(track.effects, property(item, "effects"));
             if (const auto fades = property(item, "gain_fades"); !fades.isVoid())
                 if (auto failure = reidom::audio::readGainFades(fades, track.gainFades))
@@ -248,7 +252,9 @@ juce::var ReidomEngine::serializeProject(const ProjectState& project, juce::var 
             {"track_id", track.id}, {"name", track.name}, {"type", "midi"},
             {"role", track.role}, {"color", track.color}, {"mute", track.mute},
             {"solo", track.solo}, {"arm", track.arm}, {"monitor", track.monitor},
-            {"volume", track.volume}, {"pan", track.pan},
+            {"monophonic",track.voices.monophonic},{"voice_curves",voiceCurves(track)},
+            {"bus",track.routing.group},{"room_send",track.routing.send},{"articulation_map",switchMap(track)},
+        {"volume", track.volume}, {"pan", track.pan},
             {"gain_fades", reidom::audio::gainFadesVar(track.gainFades)},
             {"gain_points", reidom::audio::gainPointsVar(track.gainPoints)},
             {"effects", effectSettingsVar(track.effects)}, {"midi_events",track.midiEvents.clone()},
@@ -284,7 +290,7 @@ juce::var ReidomEngine::serializeProject(const ProjectState& project, juce::var 
         {"project_id", project.id},
         {"name", project.name}, {"revision", project.revision},
         {"editing", editing},
-        {"master",object({{"volume",project.master.volume},{"mute",project.master.mute}})},
+        {"master",masterSettings(project.master)},
         {"key_signature", project.keySignature},
         {"tempo_map", tempoMapVar(project)},
         {"time_signatures", timeSignaturesVar(project)},

@@ -86,12 +86,13 @@ juce::var ReidomEngine::practice(const juce::var& req) {
                 return error("practice_sound","Unknown instrument");
             mix->voice=voiceForInstrument(id,{});
         }
+        mix->transition=audio::transitionFor(id);
         mix->reset=++practiceSerial_;
         publishPractice(mix);return ok({});
     }
     if (!old) return method=="practice.stop"?ok({}):error("practice_sound","Select a practice instrument");
     if (method=="practice.stop") {
-        auto mix=std::make_shared<PracticeMix>(*old);mix->notes.clear();mix->end=0;mix->reset=++practiceSerial_;publishPractice(mix);return ok({});
+        auto mix=std::make_shared<PracticeMix>(*old);mix->notes.clear();mix->sequence={};mix->end=0;mix->reset=++practiceSerial_;publishPractice(mix);return ok({});
     }
     if (method!="practice.notes") return error("practice_action","Unknown practice command");
     if (!audioDeviceManager_.getCurrentAudioDevice()) return error("audio_unavailable","请在设备设置中选择音频输出");
@@ -112,15 +113,17 @@ juce::var ReidomEngine::practice(const juce::var& req) {
         mix->notes.push_back({pitch,vel,now+delay,d,++practiceSerial_});
         auto& n = mix->notes.back();
         n.channel = std::clamp(intProperty(v,"channel",1),1,16);
+        n.layer.sequence=mix->sequence[n.channel-1][n.pitch]++;
         if (auto failure=audio::readPerformance(property(v,"performance"),n.performance))
             return error("invalid_performance",*failure);
         if (n.performance) {
-            n.length = d*n.performance->gate + n.performance->sustain*60/mix->bpm;
+            n.length=audio::phraseLength(n.performance,d*n.performance->gate+n.performance->sustain*60/mix->bpm);
             for (auto it=mix->notes.rbegin()+1; it!=mix->notes.rend(); ++it) {
-                if (it->channel!=n.channel) continue;
-                if (n.start>it->start && std::abs(n.start-it->start-it->length)<=15/mix->bpm) {
+                if (it->channel!=n.channel || audio::voiceId(it->performance)!=audio::voiceId(n.performance)) continue;
+                if (n.start>it->start && std::abs(n.start-it->start-it->length)<=15/mix->bpm &&
+                    audio::mayJoin(it->performance,n.performance,n.start-it->start-it->length)) {
                     const auto overlap = audio::connectNotes(it->performance,it->gesture,it->pitch,
-                        n.performance,n.gesture,n.pitch,n.length);
+                        n.performance,n.gesture,n.pitch,n.length,n.start-it->start,mix->transition);
                     if (overlap>0) it->length=n.start-it->start+overlap;
                 }
                 break;
@@ -130,9 +133,15 @@ juce::var ReidomEngine::practice(const juce::var& req) {
     for(auto& n:mix->notes) {
         if(n.start>=now && mix->font.bank) {
             n.legato=std::ranges::any_of(mix->notes,[&](const auto& other){
-                return other.channel==n.channel && other.start<n.start && other.start+other.length>n.start+1e-9;
+                return other.channel==n.channel && audio::voiceId(other.performance)==audio::voiceId(n.performance)
+                    && (audio::voiceId(n.performance).isEmpty() || other.pitch!=n.pitch)
+                    && audio::mayJoin(other.performance,n.performance,n.start-other.start-other.length)
+                    && other.start<n.start && other.start+other.length>n.start+1e-9;
             });
-            n.release=audio::soundFontRelease(mix->font,n.pitch,n.velocity,n.legato);
+            n.release=audio::soundFontRelease(mix->font,n.pitch,n.velocity,n.legato,n.layer,n.length);
+            if(n.layer.chokeGroup)
+                for(auto& other:mix->notes) if(other.channel==n.channel)
+                    other.layer.chokeBy(n.layer,n.start-other.start);
         }
         mix->end=std::max(mix->end,n.start+n.length+n.release+(mix->plugin?.6:.01));
     }
@@ -159,26 +168,27 @@ void ReidomEngine::renderPractice(float* const* out,int channels,int count) {
         for(const auto& n:mix->notes) {
             const auto age=at-n.start;
             if (age<0 || age>=n.length+n.release) continue;
-            if (mix->plugin) mix->plugin->note(1,n.pitch,n.velocity,n.id);
+            if (mix->plugin) mix->plugin->note(n.channel,n.pitch,n.velocity,n.id);
             else {
                 double phase=age, gain=.17*n.velocity/127.;
                 if (n.performance) audio::applyPerformance(*n.performance,n.gesture,age,n.length,phase,gain);
-                l+=static_cast<float>(gain*(mix->font.bank ?
-                    audio::soundFontVoice(mix->font,n.pitch,n.velocity,age,n.length,phase,n.legato):
-                    oscillator(mix->voice,n.pitch,age,n.length,phase)));
+                auto layer=n.layer;
+                layer.dynamics=audio::dynamicsAt(n.performance,age/n.length,0.);
+                (mix->font.bank ?
+                    audio::soundFontVoice(mix->font,n.pitch,n.velocity,age,n.length,phase,n.legato,layer):
+                    oscillator(mix->voice,n.pitch,age,n.length,phase)).add(l,r,gain);
             }
         }
         if (live) for (const auto& key:*held) {
             const double age=at-key.time*.001;
             if (age<0 || (key.released && (key.silentAt<=at || mix->plugin || !mix->font.bank))) continue;
             if (mix->plugin) mix->plugin->note(key.channel,key.pitch,key.velocity,key.id | (1ULL<<62));
-            else l+=static_cast<float>(.17*key.velocity/127.*(mix->font.bank ?
+            else (mix->font.bank ?
                 audio::soundFontVoice(mix->font,key.pitch,key.velocity,age,
-                    key.released ? key.released-key.time*.001 : age+1.,age,key.legato):
-                oscillator(mix->voice,key.pitch,age,300.,age)));
+                    key.released ? key.released-key.time*.001 : age+1.,age,key.legato,key.layer):
+                oscillator(mix->voice,key.pitch,age,300.,age)).add(l,r,.17*key.velocity/127.);
         }
         if (mix->plugin) { mix->plugin->tick(l,r,0,mix->bpm,true,at,true); l*=.35f; r*=.35f; }
-        else r=l;
         peak=std::max({peak,std::abs(l),std::abs(r)});
         out[0][i]=std::tanh(l);if(channels>1)out[1][i]=std::tanh(r);
     }

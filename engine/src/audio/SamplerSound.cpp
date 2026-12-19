@@ -79,12 +79,13 @@ std::optional<juce::String> readSamplerSound(const juce::var& value, SamplerSoun
         source->rate = reader->sampleRate;
         source->fileBytes = bytes.getSize();
         source->frames.resize(static_cast<std::size_t>(length));
+        if(reader->numChannels==2) source->right.resize(source->frames.size());
         const auto* left = samples.getReadPointer(0);
         const auto* right = reader->numChannels == 2 ? samples.getReadPointer(1) : left;
         for (int i = 0; i < length; ++i) {
-            const auto mixed = (static_cast<double>(left[i]) + static_cast<double>(right[i])) * 0.5;
-            if (!std::isfinite(mixed)) return "Audio samples contain invalid audio values";
-            source->frames[static_cast<std::size_t>(i)] = static_cast<float>(std::clamp(mixed, -1.0, 1.0));
+            if(!std::isfinite(left[i]) || !std::isfinite(right[i])) return "Audio samples contain invalid audio values";
+            source->frames[i]=std::clamp(left[i],-1.f,1.f);
+            if(!source->right.empty()) source->right[i]=std::clamp(right[i],-1.f,1.f);
         }
         next.source = std::move(source);
     }
@@ -102,17 +103,16 @@ juce::var samplerSoundVar(const SamplerSound& sound, bool includeWav) {
     return value;
 }
 
-double sampleVoice(const SamplerSound& sound, int pitch, double elapsed, double duration,
+Frame sampleVoice(const SamplerSound& sound, int pitch, double elapsed, double duration,
                    double phaseTime) noexcept {
     if (!sound.source || elapsed < 0.0 || elapsed >= duration || phaseTime < 0.0) return 0;
     const auto& data = *sound.source;
     const auto position = phaseTime * std::exp2((pitch - sound.rootPitch) / 12.0) * data.rate;
     const auto end = static_cast<double>(data.frames.size() - 1);
     if (!std::isfinite(position) || position >= end) return 0;
-    const auto i = static_cast<std::size_t>(position);
-    const auto blend = position - static_cast<double>(i);
     const auto gain = std::min({1.0, elapsed / 0.003, (duration - elapsed) / 0.012,
         (end - position) / (data.rate * 0.003)});
-    return (data.frames[i] + (data.frames[i + 1] - data.frames[i]) * blend) * gain;
+    const auto left=interpolate(data.frames,position,0,data.frames.size());
+    return Frame{left,data.right.empty()?left:interpolate(data.right,position,0,data.right.size())}*gain;
 }
 } // namespace reidom::audio

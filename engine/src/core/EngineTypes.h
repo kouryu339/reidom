@@ -7,6 +7,8 @@
 #include <vector>
 
 #include "../audio/TrackEffects.h"
+#include "../audio/MixBus.h"
+#include <map>
 #include "../audio/MidiPlayback.h"
 #include "../audio/NotePerformance.h"
 #include "../audio/TrackGainFades.h"
@@ -33,6 +35,15 @@ struct Note {
     juce::String splitId{};
 };
 
+struct VoiceCurve {
+    juce::String id;
+    std::vector<audio::TrackGainPoint> expression, dynamics;
+};
+struct VoicePlan {
+    bool monophonic=false;
+    std::vector<VoiceCurve> curves;
+};
+
 struct Clip {
     juce::String id;
     juce::String trackId;
@@ -45,6 +56,9 @@ struct Clip {
 struct Track {
     juce::String id;
     juce::String name;
+    reidom::audio::Routing routing;
+    VoicePlan voices;
+    std::map<juce::String,int> switches;
     juce::String role = "unknown";
     juce::String instrument = "midi";
     reidom::audio::SamplerSound sampler;
@@ -78,7 +92,7 @@ struct Transport {
 };
 
 struct ProjectState {
-    struct Master { double volume = 1.0; bool mute = false; };
+    struct Master { double volume = 1.0; bool mute = false; reidom::audio::BusSettings bus; };
     juce::String id = newId("project");
     juce::String name = "Untitled MIDI";
     int64_t revision = 0;
@@ -136,17 +150,26 @@ struct RenderNote {
     reidom::audio::Gesture gesture{};
     juce::String sourceClip;
     bool legatoTrigger=false;
+    reidom::audio::LayerState layer;
     double releaseSeconds=0;
     double audibleEndBeat=0;
+    uint32_t layerMask=UINT32_MAX;
+    int curveIndex=-1;
+    double cutoffSeconds=-1;
 };
 
 struct RenderTrack {
+    reidom::audio::Routing routing;
+    VoicePlan voices;
     juce::String id;
     bool audible = true;
     reidom::audio::TrackEffectSettings effects;
     std::vector<RenderNote> notes;
     std::vector<double> noteEndPrefix;
     reidom::audio::MidiPlayback midi;
+    reidom::audio::vst3::Automation automation;
+    bool dynamicLayers=false;
+    double transition=.085;
     bool hasMidi = false;
     std::vector<reidom::audio::TrackGainFade> gainFades;
     std::vector<reidom::audio::TrackGainPoint> gainPoints;
@@ -161,6 +184,7 @@ struct RenderTrack {
 struct AudioSnapshot {
     uint64_t generation = 0;
     double masterGain = 1.0;
+    reidom::audio::BusSettings bus;
     double tailSeconds = 0.0;
     TimelineMap timeline;
     double endBeat = 4.0;
@@ -210,6 +234,7 @@ struct LiveMidiNote {
     int velocity = 90;
     bool legato=false;
     double released=0, silentAt=0;
+    reidom::audio::LayerState layer;
 };
 
 }  // namespace reidom::engine

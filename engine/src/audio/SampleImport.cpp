@@ -20,7 +20,7 @@ std::unique_ptr<juce::AudioFormatReader> openAudio(const void* data, size_t size
 }
 
 namespace {
-void pad(Stream& out, size_t n) { out.writeRepeatedByte(0,n); }
+void pad(juce::OutputStream& out, size_t n) { out.writeRepeatedByte(0,n); }
 void name(Stream& out, const String& label) {
     auto shortName=label.substring(0, 19);
     while (shortName.getNumBytesAsUTF8()>19) shortName=shortName.dropLastCharacters(1);
@@ -28,7 +28,7 @@ void name(Stream& out, const String& label) {
     out.write(shortName.toRawUTF8(),len);
     pad(out,20-len);
 }
-void chunk(Stream& out, const char* id, const Stream& data) {
+void chunk(juce::OutputStream& out, const char* id, const Stream& data) {
     out.write(id,4);
     out.writeInt(static_cast<int>(data.getDataSize()));
     out.write(data.getData(),data.getDataSize());
@@ -37,15 +37,25 @@ void chunk(Stream& out, const char* id, const Stream& data) {
 
 // Import-time conversion only. Playback, library integrity and RAM accounting
 // use the existing SF2 loader and do not depend on the original directory.
-struct Sample { int start, end, rate; };
-Sample decode(Stream& pcm, const void* data, size_t bytes, bool vorbis=false) {
+struct Sample { int start, end, rate, right; };
+Sample decode(juce::OutputStream& pcm, const void* data, size_t bytes, bool vorbis=false,
+              juce::int64 origin=0, size_t capacity=limit) {
+    const auto used=static_cast<size_t>(pcm.getPosition()-origin);
+    if(used>=capacity) throw String("Decoded bank exceeds size limit");
+    const auto remaining=std::min(capacity-used,limit);
     auto reader=openAudio(data,bytes,vorbis);
     if (!reader || reader->numChannels<1 || reader->numChannels>2 ||
         !(reader->sampleRate>=400 && reader->sampleRate<=192000) ||
-        reader->lengthInSamples<2 || reader->lengthInSamples>static_cast<juce::int64>((limit-pcm.getDataSize())/2)-46)
-        throw String("Invalid or oversized sample (128 MiB decoded bank limit)");
-    const auto start=static_cast<int>(pcm.getDataSize()/2);
+        reader->lengthInSamples<2 || reader->lengthInSamples>static_cast<juce::int64>(remaining/2)-46)
+        throw String("Invalid sample or decoded size limit exceeded");
+    const auto start=static_cast<int>(used/2);
     const auto count=static_cast<int>(reader->lengthInSamples);
+    const bool stereo=reader->numChannels==2;
+    if(stereo && static_cast<size_t>(count)*4+92>remaining) throw String("Stereo sample exceeds bank limit");
+    // Write complete planar blocks instead of one virtual call per PCM frame.
+    // Keep channel order and rounding identical to the legacy bank encoder.
+    std::vector<juce::uint16> channel(stereo?static_cast<size_t>(count):0);
+    std::array<juce::uint16,8192> block;
     juce::AudioBuffer<float> buffer(2,8192);
     for (int pos=0;pos<count;pos+=8192) {
         const int n=std::min(count-pos,8192);
@@ -53,13 +63,19 @@ Sample decode(Stream& pcm, const void* data, size_t bytes, bool vorbis=false) {
         auto left=buffer.getReadPointer(0);
         auto right=reader->numChannels==2?buffer.getReadPointer(1):left;
         for(int i=0;i<n;++i) {
-            const double v=(double(left[i])+right[i])*0.5;
+            const double v=stereo ? left[i] : (double(left[i])+right[i])*0.5;
+            if(!std::isfinite(right[i])) throw String("Non-finite sample");
+            if(stereo) channel[pos+i]=juce::ByteOrder::swapIfBigEndian(
+                static_cast<juce::uint16>(static_cast<short>(std::clamp(right[i]*32768.f,-32768.f,32767.f))));
             if(!std::isfinite(v)) throw String("Non-finite sample");
-            pcm.writeShort(static_cast<short>(std::clamp(v*32768.0,-32768.0,32767.0)));
+            block[i]=juce::ByteOrder::swapIfBigEndian(
+                static_cast<juce::uint16>(static_cast<short>(std::clamp(v*32768.0,-32768.0,32767.0))));
         }
+        if(!pcm.write(block.data(),static_cast<size_t>(n)*2)) throw String("Cannot write sample block");
     }
+    if(stereo && !pcm.write(channel.data(),channel.size()*2)) throw String("Cannot write right channel");
     pad(pcm,92);
-    return {start,start+count,static_cast<int>(reader->sampleRate)};
+    return {start,start+count,static_cast<int>(reader->sampleRate),stereo?count:0};
 }
 
 String relative(String path) {
@@ -103,6 +119,8 @@ struct Source {
             const auto resolved=std::filesystem::canonical(f.getFullPathName().toWideCharPointer(),ec);
             if(ec || !juce::File(String(resolved.wstring().c_str())).isAChildOf(juce::File(String(base.wstring().c_str()))))
                 throw String("Missing sample or outside instrument folder: ")+path;
+            if(f.getSize()>static_cast<juce::int64>(budget))
+                throw String("Total source byte budget exceeded at: ")+path;
             if(f.existsAsFile() && f.getSize()>0 && f.getSize()<=static_cast<juce::int64>(maxBytes))
                 input=f.createInputStream();
         }
@@ -155,12 +173,21 @@ struct SfzIncludes {
     }
 };
 
-Block bank(const String& title, const Zones& zones, Source& source, const Block* raw) {
+Block bank(const String& title, const Zones& zones, Source& source, const Block* raw,
+           juce::FileOutputStream* disk=nullptr) {
     if(zones.empty() || zones.size()>4096) throw String("Expected 1 to 4096 sample regions");
-    Stream pcm,shdr,ibag,igen,phdr,pbag,pgen,inst;
+    Stream memory,shdr,ibag,igen,phdr,pbag,pgen,inst,info,version;
+    juce::OutputStream& out=disk ? static_cast<juce::OutputStream&>(*disk) : memory;
+    version.writeShort(2); version.writeShort(1);
+    info.write("INFO",4); chunk(info,"ifil",version);
+    out.write("RIFF",4); out.writeInt(0); out.write("sfbk",4);
+    chunk(out,"LIST",info);
+    out.write("LIST",4); out.writeInt(0); out.write("sdtasmpl",8); out.writeInt(0);
+    const auto origin=out.getPosition();
     // Optional Reidom region metadata, indexed by sample header. Included
     // in the content hash so different articulations never alias a bank.
-    Stream articulations;
+    Stream articulations, layers;
+    bool hasLayers=false;
     const bool extended=std::ranges::any_of(zones,[](const Zone& z){
         return z.trigger!=Trigger::attack || z.release>=0;
     });
@@ -187,7 +214,7 @@ Block bank(const String& title, const Zones& zones, Source& source, const Block*
         }
         if(z.low<0 || z.high>127 || z.low>z.high || z.soft<0 || z.loud>127 || z.soft>z.loud || z.loud<1 ||
            z.root<0 || z.root>127 || z.tune < -12000 || z.tune>12000 || z.scale<0 || z.scale>1200 ||
-           !(z.db>=-144 && z.db<=24) || !(z.attack>=0 && z.attack<=17))
+           !(z.db>=-144 && z.db<= (disk?48:24)) || !(z.attack>=0 && z.attack<=17))
             throw String("Invalid sample key, velocity, tuning or level");
         auto [it,inserted]=cache.try_emplace(z.path);
         if(inserted) {
@@ -199,7 +226,8 @@ Block bank(const String& title, const Zones& zones, Source& source, const Block*
                 b=embedded.empty()?source.read(z.path,limit):std::move(embedded.mapped());
             }
             const auto& input=raw?*raw:b;
-            it->second=decode(pcm,input.getData(),input.getSize());
+            it->second=decode(out,input.getData(),input.getSize(),false,origin,disk?mappedLimit:limit);
+            if(disk && disk->getStatus().failed()) throw String("Cannot write sample cache: ")+disk->getStatus().getErrorMessage();
         }
         const auto& s=it->second;
         const int length=s.end-s.start;
@@ -212,6 +240,16 @@ Block bank(const String& title, const Zones& zones, Source& source, const Block*
         bag();
         gen(43,z.low+(z.high<<8)); gen(44,z.soft+(z.loud<<8));
         if(z.attack>0) gen(34,static_cast<int>(1200*std::log2(std::max(0.001,z.attack))));
+        if(z.hold>0) gen(35,juce::roundToInt(1200*std::log2(std::max(.001,z.hold))));
+        if(z.decay>0) gen(36,juce::roundToInt(1200*std::log2(std::max(.001,z.decay))));
+        if(z.sustain<100) gen(37,juce::roundToInt(-200*std::log10(std::max(.00001,z.sustain/100))));
+        hasLayers |= z.oneShot || s.right || z.sequence!=1 || z.keySwitch!=-1 || z.loopFade>0 ||
+                     z.inHigh!=0 || z.outLow!=127;
+        layers.writeInt(s.right);
+        layers.writeInt(juce::roundToInt(z.loopFade*s.rate));
+        // rSF2 byte 15: bit 7 plays through note-off; low seven bits select a choke group.
+        for(int x:{z.sequence,z.position,z.keySwitch+1,z.inLow,z.inHigh,z.outLow,z.outHigh,z.oneShot?128+z.group:0})
+            layers.writeByte(static_cast<char>(x));
         if(z.db<headroom) gen(48,juce::roundToInt(10*(headroom-z.db)));
         if(z.tune) {gen(51,z.tune/100);gen(52,z.tune%100);}
         if(end) gen(54,z.sustainLoop && z.release>=0 ? 3 : 1);
@@ -223,11 +261,8 @@ Block bank(const String& title, const Zones& zones, Source& source, const Block*
         gen(53,index++);
     }
     bag(); gen(0,0); name(shdr,"EOS"); pad(shdr,26);
-    Stream info,version,sdta,pdta,mod,out;
-    version.writeShort(2); version.writeShort(1);
-    info.write("INFO",4); chunk(info,"ifil",version);
-    sdta.write("sdta",4); chunk(sdta,"smpl",pcm);
-    pcm.reset();
+    const auto pcmBytes=out.getPosition()-origin;
+    Stream pdta,mod;
     name(phdr,"EOP"); pad(phdr,4); phdr.writeShort(static_cast<short>(programs)); pad(phdr,12);
     pbag.writeShort(static_cast<short>(programs)); pad(pbag,2);
     pad(pgen,4); pad(mod,10);
@@ -235,13 +270,28 @@ Block bank(const String& title, const Zones& zones, Source& source, const Block*
     pdta.write("pdta",4);
     chunk(pdta,"phdr",phdr); chunk(pdta,"pbag",pbag); chunk(pdta,"pmod",mod); chunk(pdta,"pgen",pgen);
     chunk(pdta,"inst",inst); chunk(pdta,"ibag",ibag); chunk(pdta,"imod",mod); chunk(pdta,"igen",igen); chunk(pdta,"shdr",shdr);
-    out.write("RIFF",4); out.writeInt(0); out.write("sfbk",4);
-    chunk(out,"LIST",info); chunk(out,"LIST",sdta); chunk(out,"LIST",pdta);
+    chunk(out,"LIST",pdta);
     if(extended) chunk(out,"rSF1",articulations);
-    out.setPosition(4); out.writeInt(static_cast<int>(out.getDataSize()-8));
-    return out.getMemoryBlock();
+    if(hasLayers) chunk(out,"rSF2",layers);
+    const auto end=out.getPosition();
+    if(!out.setPosition(origin-16) || !out.writeInt(static_cast<int>(pcmBytes+12)) ||
+       !out.setPosition(origin-4) || !out.writeInt(static_cast<int>(pcmBytes)) ||
+       !out.setPosition(4) || !out.writeInt(static_cast<int>(end-8)) || !out.setPosition(end))
+        throw String("Cannot finalize sample bank");
+    return memory.getMemoryBlock();
 }
 } // namespace
+
+void writeSfzBank(const juce::File& file,const Block& doc,juce::FileOutputStream& disk) {
+    Source source{file.getParentDirectory(),nullptr,{}};
+    // 24/32-bit source samples can be larger than the normalized 16-bit bank.
+    source.budget=mappedLimit*2;
+    SfzIncludes includes{source};
+    includes.append(file.getFileName(),doc);
+    bank(file.getFileNameWithoutExtension(),readSfz(includes.expanded.toUTF8()),source,nullptr,&disk);
+    disk.flush();
+    if(disk.getStatus().failed()) throw String("Cannot flush sample bank: ")+disk.getStatus().getErrorMessage();
+}
 
 Block convert(const juce::File& file, const Block& bytes) {
     if(file.hasFileExtension("sf3")) return expandSf3(bytes);
@@ -268,11 +318,6 @@ Block convert(const juce::File& file, const Block& bytes) {
         source.prefix=mapping.substring(0,mapping.lastIndexOfChar('/')+1);
     } else if(bytes.getSize()>1024*1024) throw String("Mapping exceeds 1 MiB");
     const auto& doc=source.zip?document:bytes;
-    if(file.hasFileExtension("sfz")) {
-        SfzIncludes includes{source};
-        includes.append(file.getFileName(),doc);
-        return bank(title,readSfz(includes.expanded.toUTF8()),source,nullptr);
-    }
     return bank(title,readMapping(mapText(doc),bitwig),source,nullptr);
 }
 
@@ -287,7 +332,8 @@ Block expandSf3(const Block& input) {
     const auto pdta=riff::chunk(top,"LIST","pdta"), shdr=riff::chunk(pdta,"shdr");
     if(version.size()!=4 || u16(version,0)!=3 || smpl.empty() || shdr.size()<92 ||
        shdr.size()%46 || shdr.size()>8193*46) throw String("Invalid SF3 sample table");
-    Stream pcm,sdta,info,v,tables,out;
+    Stream pcm,sdta,info,v,tables,out,layers;
+    bool stereo=false;
     tables.write("pdta",4); tables.write(pdta.data(),pdta.size());
     size_t consumed=0;
     for(size_t i=0;i+46<shdr.size();i+=46) {
@@ -300,6 +346,10 @@ Block expandSf3(const Block& input) {
         if(n>limit-consumed) throw String("SF3 data exceeds import limit");
         consumed+=n;
         const auto sample=decode(pcm,smpl.data()+first,n,true);
+        stereo |= sample.right!=0;
+        layers.writeInt(sample.right);
+        layers.writeInt(0);
+        for(int x:{1,1,0,0,0,127,127,0}) layers.writeByte(static_cast<char>(x));
         const auto offset=4+(h.data()-pdta.data());
         tables.setPosition(offset+20);
         tables.writeInt(sample.start); tables.writeInt(sample.end);
@@ -315,6 +365,7 @@ Block expandSf3(const Block& input) {
     sdta.write("sdta",4); chunk(sdta,"smpl",pcm);
     out.write("RIFF",4); out.writeInt(0); out.write("sfbk",4);
     chunk(out,"LIST",info); chunk(out,"LIST",sdta); chunk(out,"LIST",tables);
+    if(stereo) chunk(out,"rSF2",layers);
     out.setPosition(4); out.writeInt(static_cast<int>(out.getDataSize()-8));
     return out.getMemoryBlock();
 }

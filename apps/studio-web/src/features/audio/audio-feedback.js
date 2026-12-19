@@ -35,6 +35,13 @@ export function createAudioFeedback({ getService, getProject, onVst3Status, onPr
       )
         return;
       update(master, Number(levels.master_peak) || 0);
+      const readings=document.querySelector(".output-readings");
+      if(readings) {
+        const m=levels.momentary_lufs;
+        const tp=levels.true_peak;
+        readings.textContent=(m>-160?m.toFixed(1):"—")+" LUFS-M   ·   "+
+          (tp>0?(20*Math.log10(tp)).toFixed(1):"—")+" dBTP";
+      }
       onVst3Status?.(levels.vst3 || []);
       if (master)
         master.title = levels.clipping

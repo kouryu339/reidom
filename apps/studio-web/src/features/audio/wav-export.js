@@ -119,7 +119,10 @@ export function createWavExporter({
       if (!job.success) throw new Error(job.error || "导出失败");
       success(job.directory_path
         ? `已导出 ${job.file_count} 条分轨：${job.directory_path}`
-        : `已导出：${job.file_path}`);
+        : [`已导出：${job.file_path}`,
+            Number.isFinite(job.integrated_lufs) && job.integrated_lufs.toFixed(1)+" LUFS",
+            Number.isFinite(job.true_peak_dbtp) && job.true_peak_dbtp.toFixed(1)+" dBTP"
+          ].filter(Boolean).join(" · "));
     } catch (error) {
       if (job?.job_id && !job.complete)
         void getService()

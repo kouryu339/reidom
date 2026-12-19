@@ -284,6 +284,7 @@ const quickActions = createQuickActions({
 const trackEffects = createTrackMixPanel({
   root: el.trackEffectsPanel,
   getTarget: trackMixTarget,
+  getVoiceClips: () => state.project.clips,
   execute: (type, payload, options) => executeProjectCommand(type, payload, { quiet: true, ...options }),
   getAutomationBeat: () => snapBeat(transportPositionBeats()),
   getProjectEndBeat: projectEndBeat,

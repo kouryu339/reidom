@@ -35,7 +35,12 @@ pub async fn import_sound_source(app: AppHandle, state: State<'_, SharedEngine>,
         .await.map_err(|e| e.to_string())?;
     let Some(file) = selection else { return Ok(Value::Null); };
     let path = file.into_path().map_err(|e| e.to_string())?;
-    call_engine(state, json!({"method":"sources.import","path":path})).await
+    let engine = std::sync::Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let import = engine.lock().map_err(|_| "JUCE engine state poisoned".to_string())?
+            .prepare_sound_import(path)?;
+        import()
+    }).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

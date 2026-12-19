@@ -17,6 +17,18 @@ $cli = (Get-Command reidom.cmd -CommandType Application -ErrorAction Stop).Sourc
 - New blank project: `& $cli create song.reidom "Study" 96` (BPM 20–300). For a populated example instead: `& $cli demo demo.reidom`.
 - Existing project: start with `& $cli inspect song.reidom`. The JSON has top-level `project_id`, `revision`, and `song`. Read `song.tracks[].id`, `song.clips[].id`, each clip's `track_id` and `notes[].id`. Use `snapshot` instead for UI state. Neither output is the original saved file.
 
+## Read-only checks (when listed by --help)
+
+```powershell
+& $cli review song.reidom
+& $cli review song.reidom --profile violin-track-id solo_string --profile kit-track-id drums
+& $cli review-audio mix.wav
+& $cli review-audio rendered-solo.wav --reference original-solo.flac
+& $cli review-audio lead.wav --backing accompaniment.wav
+```
+
+Profiles are temporary: wind, solo_string, strings (section), bass, drums, pitched (general). Use exact track IDs. Harmony uses declared chord spans when present; otherwise bar-level candidates combine pitched parts. Key coverage describes duration in the scale, not a confidence score. Relative major/minor can tie. Check unresolved segments, truncation and intentional changes of harmony manually. See [audio review](audio.md#local-audio-review) for input requirements.
+
 ## Apply an edit
 
 Use one UTF-8 JSON object without BOM per command file. This is the **manual command** interface, not MCP's `changes` array. The CLI supplies schema, source and session metadata. Never carry an edit_epoch across processes. For edits based on an existing revision, include the inspected project_id and base_revision at the top level. Re-inspect on conflict. Do not patch the project JSON.

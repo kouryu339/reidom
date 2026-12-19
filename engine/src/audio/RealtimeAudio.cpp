@@ -37,6 +37,10 @@ void ReidomEngine::rebuildAudioSnapshot() {
     reconcileVst3();
     auto next = std::make_shared<AudioSnapshot>();
     next->generation = ++snapshotGeneration_;
+    next->bus=project_.master.bus;
+    if(next->bus.limiter) next->tailSeconds=.05;
+    for(const auto& fx:next->bus.effects)
+        if(fx.reverbEnabled || fx.delayEnabled) next->tailSeconds=4.;
     next->masterGain = project_.master.mute ? 0.0 : project_.master.volume;
     next->timeline = makeProjectTimeline(project_).value_or(TimelineMap{});
     next->loop = project_.transport.loop;
@@ -51,6 +55,10 @@ void ReidomEngine::rebuildAudioSnapshot() {
         RenderTrack renderTrack;
         renderTrack.id = track.id;
         renderTrack.audible = !track.mute && (!anySolo || track.solo);
+        renderTrack.routing=track.routing;
+        renderTrack.voices=track.voices;
+        renderTrack.transition=audio::transitionFor(track.instrument);
+        if(renderTrack.audible && track.routing.send>0) next->tailSeconds=4.;
         renderTrack.effects = track.effects;
         renderTrack.gainFades = track.gainFades;
         renderTrack.gainPoints = track.gainPoints;
@@ -92,6 +100,10 @@ void ReidomEngine::rebuildAudioSnapshot() {
                     });
                     renderTrack.notes.back().velocity=note.velocity;
                     renderTrack.notes.back().performance = note.performance;
+                    if(note.performance && note.performance->articulation.isNotEmpty()) {
+                        const auto found=track.switches.find(note.performance->articulation);
+                        if(found!=track.switches.end()) renderTrack.notes.back().layer.articulation=found->second;
+                    }
                     renderTrack.notes.back().sourceClip = clip.id;
                 });
         }
@@ -104,7 +116,17 @@ void ReidomEngine::rebuildAudioSnapshot() {
         }
         next->tracks.push_back(std::move(renderTrack));
     }
-    audioSnapshot_.store(std::move(next));
+    const bool warm=realtimeEnabled_ && std::ranges::any_of(next->tracks,[](const auto& track) {
+        return track.audible && audio::mappedBankBytes(track.soundFont) && !track.notes.empty();
+    });
+    // Keep ownership until active renderers release the previous generation.
+    auto previous=audioSnapshot_.exchange(std::move(next));
+    if(previous && previous.use_count()>1) retiredSnapshots_.push_back(std::move(previous));
+    if(warm) {
+        if(!readAheadWorker_.joinable())
+            readAheadWorker_=std::jthread([this](std::stop_token stop){runReadAhead(stop);});
+        readAheadWake_.signal();
+    }
 }
 
 void ReidomEngine::resetTransport() {
@@ -185,6 +207,8 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
                                       float* const* outputs, int numOutputs,
                                       int numSamples,
                                       const juce::AudioIODeviceCallbackContext&) {
+    const audio::CallbackLoad::Scope measurement{callbackLoad_,numSamples,sampleRate_.load()};
+    const juce::ScopedNoDenormals noDenormals;
     for (int channel = 0; channel < numOutputs; ++channel)
         juce::FloatVectorOperations::clear(outputs[channel], numSamples);
     const auto reset = effectsResetRequested_.exchange(false);
@@ -200,12 +224,20 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
     if (!snapshot)
         return;
     if (reset) {
+        mixBus_.reset();
+        outputDetector_.reset();
+        loudness_=audio::Loudness(sampleRate_.load());
         for (auto& line : insertDelays_) line.reset();
         clickDelay_.reset();
         for (const auto& track : snapshot->tracks) {
             if (track.insert) track.insert->flush();
             if (track.instrument) track.instrument->flush();
         }
+    }
+    mixBus_.configure(snapshot->bus);
+    if(limiterActive_!=snapshot->bus.limiter) {
+        limiterActive_=snapshot->bus.limiter;
+        mixBus_.reset();
     }
     const auto liveNotes = liveMidiNotes_.load();
     const auto preview = previewNote_.load();
@@ -218,7 +250,7 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
     if(hasSource)tailRemainingSamples_=snapshot->tailSeconds*sampleRate_.load();
     else tailRemainingSamples_=std::max(0.0,tailRemainingSamples_-numSamples);
     if (!hasSource && tailRemainingSamples_<=0) {
-        masterPeak_.store(0.0f);
+        masterPeak_.store(0.0f); truePeak_.store(0); momentary_.store(-160);
         for (auto& peak : trackPeaks_) peak.store(0.0f);
         return;
     }
@@ -253,13 +285,15 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
     const auto& timeline = snapshot->timeline;
     auto seconds = timeline.secondsAt(beat);
     std::array<std::pair<std::size_t,std::size_t>,kMaxRealtimeTracks> windows{};
-    auto windowStart=beat, windowEnd=timeline.beatAtSeconds(seconds+numSamples*interval);
-    if (snapshot->loop && windowEnd>=snapshot->loopEndBeat) {
-        windowStart=std::min(beat,snapshot->loopStartBeat);
-        windowEnd=std::max(windowEnd,snapshot->loopEndBeat);
-    }
-    for (std::size_t i=0;i<configuredTrackCount;++i)
-        windows[i]=reidom::audio::noteWindow(snapshot->tracks[i].notes,snapshot->tracks[i].noteEndPrefix,windowStart,windowEnd);
+    // A wrap is two small windows, never the entire loop for every sample.
+    const auto schedule=[&](int remaining) {
+        const auto end=timeline.beatAtSeconds(seconds+remaining*interval);
+        for (std::size_t i=0;i<configuredTrackCount;++i) {
+            const auto& part=snapshot->tracks[i];
+            windows[i]=reidom::audio::noteWindow(part.notes,part.noteEndPrefix,beat,end);
+        }
+    };
+    schedule(numSamples);
     const auto bufferStartSeconds = juce::Time::getMillisecondCounterHiRes() * 0.001;
     for (int sample = 0; sample < numSamples; ++sample) {
         const auto playbackEnd = snapshot->loop ? snapshot->loopEndBeat : std::max(snapshot->endBeat,snapshot->releaseEndBeat);
@@ -267,6 +301,7 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
             if (snapshot->loop) {
                 beat = snapshot->loopStartBeat;
                 seconds = timeline.secondsAt(beat);
+                schedule(numSamples-sample);
                 for (const auto& instrument : instruments)
                     if (instrument) instrument->retrigger();
             } else {
@@ -275,6 +310,7 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
             }
         }
 
+        audio::MixFrame frame;
         double left = 0.0;
         double right = 0.0;
         const auto nowSeconds = bufferStartSeconds + static_cast<double>(sample) / rate;
@@ -291,13 +327,14 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
             if (wantsInstrument) {
                 if (instrument) {
                     if (playing_.load()) {
+                        instrument->automate(track.automation,beat);
                         const auto [first,last] = windows[trackIndex];
                         for (auto index=first;index<last;++index) {
                             const auto& note=track.notes[index];
                             if (beat>=note.startBeat && beat<note.endBeat)
                                 instrument->note(note.channel,note.pitch,note.velocity,index+1);
                         }
-                    }
+                    } else instrument->automate(track.automation,-1.);
                     if (liveNotes) for (const auto& note:*liveNotes)
                         if (!note.released && note.trackId==track.id)
                             instrument->note(note.channel,note.pitch,note.velocity,
@@ -319,9 +356,9 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
                         continue;
                     const auto value = reidom::audio::noteSample(track, note, beat, seconds, oscillator);
                     trackLeft += static_cast<float>(
-                        value * std::sqrt((1.0 - note.pan) * 0.5));
+                        value.left * std::sqrt((1.0 - note.pan) * 0.5));
                     trackRight += static_cast<float>(
-                        value * std::sqrt((1.0 + note.pan) * 0.5));
+                        value.right * std::sqrt((1.0 + note.pan) * 0.5));
                 }
                 if (!track.gainPoints.empty() && (trackLeft != 0.0f || trackRight != 0.0f)) {
                     const auto gain = static_cast<float>(reidom::audio::gainAt(track.gainPoints, beat));
@@ -337,15 +374,15 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
                     const auto& sampler = reidom::audio::voiceSample(track.sampler,track.drumSamples,note.pitch);
                     const auto source = track.soundFont.bank
                         ? reidom::audio::soundFontVoice(track.soundFont,note.pitch,note.velocity,elapsed,
-                            note.released ? note.released-note.startedSeconds : elapsed+1.0,elapsed,note.legato)
+                            note.released ? note.released-note.startedSeconds : elapsed+1.0,elapsed,note.legato,note.layer)
                         : sampler.source
                         ? reidom::audio::sampleVoice(sampler,note.pitch,elapsed,elapsed+1.0,elapsed)
                         : oscillator(note.voice,note.pitch,elapsed,elapsed+1.0);
                     const auto value = source * note.gain * 0.14;
                     trackLeft += static_cast<float>(
-                        value * std::sqrt((1.0 - note.pan) * 0.5));
+                        value.left * std::sqrt((1.0 - note.pan) * 0.5));
                     trackRight += static_cast<float>(
-                        value * std::sqrt((1.0 + note.pan) * 0.5));
+                        value.right * std::sqrt((1.0 + note.pan) * 0.5));
                 }
             }
             if (previewActive && preview->trackId == track.id) {
@@ -358,8 +395,8 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
                         ? reidom::audio::sampleVoice(sampler,preview->pitch,elapsed,preview->duration,elapsed)
                         : oscillator(preview->voice,preview->pitch,elapsed,preview->duration);
                     const auto value = source * preview->gain * 0.16;
-                    trackLeft += static_cast<float>(value * std::sqrt((1.0-preview->pan)*0.5));
-                    trackRight += static_cast<float>(value * std::sqrt((1.0+preview->pan)*0.5));
+                    trackLeft += static_cast<float>(value.left * std::sqrt((1.0-preview->pan)*0.5));
+                    trackRight += static_cast<float>(value.right * std::sqrt((1.0+preview->pan)*0.5));
                 }
             }
             }
@@ -369,10 +406,10 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
                 !track.vst3.bypass,seconds,playing_.load());
             insertDelays_[trackIndex].tick(trackLeft,trackRight,maximumLatency-trackLatency[trackIndex]);
             if (trackIndex < peaks.size()) peaks[trackIndex] = std::max(peaks[trackIndex],std::max(std::abs(trackLeft),std::abs(trackRight)));
-            left += trackLeft;
-            right += trackRight;
+            frame.add(trackLeft,trackRight,track.routing,snapshot->bus);
         }
 
+        mixBus_.sum(frame,snapshot->bus,left,right);
         // Picker previews have no track. They use the same synth but do not enter
         // project routing or offline export.
         if (previewActive && preview->trackId.isEmpty()) {
@@ -381,12 +418,12 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
                 const auto value = (preview->soundFont.bank ?
                     reidom::audio::soundFontVoice(preview->soundFont,preview->pitch,preview->velocity,elapsed,preview->duration,elapsed) :
                     oscillator(preview->voice, preview->pitch, elapsed, preview->duration)) * preview->gain;
-                left += value;
-                right += value;
+                left += value.left;
+                right += value.right;
             }
         }
         float clickL=0,clickR=0;
-        if (playing_.load() && snapshot->metronome) {
+        if (playing_.load() && snapshot->metronome && (beat<snapshot->endBeat || recording_.load())) {
             const auto meter = timeline.meterAt(beat);
             const auto clickSeconds = seconds - timeline.secondsAt(meter.pulseBeat);
             if (clickSeconds < 0.035) {
@@ -402,9 +439,12 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
         left+=clickL; right+=clickR;
         left *= snapshot->masterGain; right *= snapshot->masterGain;
         masterPeak = std::max(masterPeak,static_cast<float>(std::max(std::abs(left),std::abs(right))));
-        outputs[0][sample] = static_cast<float>(std::tanh(left + outputs[0][sample]));
-        if (numOutputs > 1)
-            outputs[1][sample] = static_cast<float>(std::tanh(right + outputs[1][sample]));
+        left+=outputs[0][sample];
+        right+=numOutputs>1 ? outputs[1][sample] : 0.f;
+        mixBus_.process(left,right,limiterActive_);
+        loudness_.push(left,right,false,outputDetector_.push(left,right));
+        outputs[0][sample]=static_cast<float>(numOutputs>1?left:.5*(left+right));
+        if(numOutputs>1) outputs[1][sample]=static_cast<float>(right);
         if (playing_.load()) {
             seconds += interval;
             beat = timeline.beatAtSeconds(seconds);
@@ -413,6 +453,8 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
     playheadBeats_.compare_exchange_strong(initialBeat,beat);
     for (std::size_t i=0;i<peaks.size();++i) trackPeaks_[i].store(peaks[i]);
     masterPeak_.store(masterPeak);
+    truePeak_.store(static_cast<float>(loudness_.heldPeak()));
+    momentary_.store(static_cast<float>(loudness_.momentary()));
     meterGeneration_.store(snapshot->generation);
 }
 
@@ -420,6 +462,10 @@ void ReidomEngine::audioDeviceIOCallbackWithContext(const float* const*, int,
 void ReidomEngine::audioDeviceAboutToStart(juce::AudioIODevice* device) {
     const auto rate = device != nullptr ? device->getCurrentSampleRate() : 44100.0;
     sampleRate_.store(rate);
+    callbackLoad_.reset();
+    mixBus_.prepare(rate);
+    loudness_=audio::Loudness(rate);
+    outputDetector_.reset();
     for (auto& processor : trackEffectProcessors_)
         processor.prepare(rate);
     effectsResetRequested_.store(false);
@@ -429,7 +475,7 @@ void ReidomEngine::audioDeviceStopped() {
     // The JUCE callback cannot take the project mutex or touch undo history.
     if (plannedOutputSwitch_.load()) {
         previewNote_.store(nullptr);
-        masterPeak_.store(0.0f);
+        masterPeak_.store(0.0f); truePeak_.store(0); momentary_.store(-160);
         for (auto& peak : trackPeaks_) peak.store(0.0f);
         return;
     }
@@ -437,7 +483,7 @@ void ReidomEngine::audioDeviceStopped() {
     recording_.store(false);
     playing_.store(false);
     previewNote_.store(nullptr);
-    masterPeak_.store(0.0f);
+    masterPeak_.store(0.0f); truePeak_.store(0); momentary_.store(-160);
     for (auto& peak : trackPeaks_) peak.store(0.0f);
 }
 

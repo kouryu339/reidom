@@ -17,10 +17,10 @@
         "required": ["op", "target"],
         "additionalProperties": false,
         "properties": {
-          "op": {"enum": ["merge", "upsert", "remove"]},
+          "op": {"enum": ["merge", "upsert", "remove", "transform"]},
           "target": {"enum": ["song", "tracks", "clips", "notes", "sections", "markers", "chords"]},
           "clip_id": {"type": "string"},
-          "fields": {"type": "object"},
+          "fields": {"type": "object", "description": "For transform: target notes, clip_id, 1..4096 explicit ids and fields.kind humanize, swing, groove, strum, velocity_ramp or legato. See editing-guide.json for parameters."},
           "items": {"type": "array", "items": {"type": "object"}},
           "ids": {"type": "array", "items": {"type": "string"}}
         }

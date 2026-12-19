@@ -49,14 +49,34 @@ void opcode(Layer& l,const String& k,const String& v) {
         l.transpose=semitones;
     }
     else if(k=="volume") z.db=number(v);
+    else if(k=="seq_length") z.sequence=integer(v);
+    else if(k=="seq_position") z.position=integer(v);
+    else if(k=="sw_last") z.keySwitch=pitch(v);
+    else if(k=="xfin_locc1") z.inLow=integer(v);
+    else if(k=="xfin_hicc1") z.inHigh=integer(v);
+    else if(k=="xfout_locc1") z.outLow=integer(v);
+    else if(k=="xfout_hicc1") z.outHigh=integer(v);
+    else if(k=="loop_crossfade") z.loopFade=number(v);
+    else if(k=="ampeg_hold") z.hold=number(v);
+    else if(k=="ampeg_decay") z.decay=number(v);
+    else if(k=="ampeg_sustain") z.sustain=number(v);
+    else if(k=="trigger" && v=="release") z.trigger=Trigger::release;
     else if(k=="ampeg_attack") z.attack=number(v);
+    // Static envelopes have no modulated parameters to re-evaluate.
+    else if(k=="ampeg_dynamic" && (v=="0" || v=="1")) return;
     else if(k=="loop_start") z.loopStart=integer(v);
     else if(k=="loop_end") z.loopEnd=integer(v)+1;
     else if(k=="loop_mode" && (v=="loop_continuous" || v=="loop_sustain")) {
         l.loop=true;
+        z.oneShot=false;
         z.sustainLoop=v=="loop_sustain";
     }
-    else if(k=="loop_mode" && v=="no_loop") l.loop=false;
+    else if(k=="loop_mode" && (v=="no_loop" || v=="one_shot")) {
+        l.loop=false;
+        z.oneShot=v=="one_shot";
+    }
+    else if(k=="group") z.group=integer(v);
+    else if(k=="off_by") z.offBy=integer(v);
     else if(k=="trigger" && v=="attack") z.trigger=Trigger::attack;
     else if(k=="trigger" && v=="first") z.trigger=Trigger::first;
     else if(k=="trigger" && v=="legato") z.trigger=Trigger::legato;
@@ -78,6 +98,14 @@ Zones readSfz(const String& text) {
         if(current!=&region) return;
         auto z=region.zone;
         if(z.path.isEmpty() || result.size()>=4096) throw String("Missing sample or too many regions");
+        if(z.group!=z.offBy || z.group<0 || z.group>127 || (z.group && !z.oneShot) ||
+           (z.oneShot && z.trigger!=Trigger::attack))
+            throw String("Expected one_shot attack with matching group and off_by (1–127)");
+        if(z.sequence<1 || z.sequence>128 || z.position<1 || z.position>z.sequence ||
+           z.keySwitch < -1 || z.keySwitch>127 || z.inLow<0 || z.inHigh>127 || z.inLow>z.inHigh ||
+           z.outLow<0 || z.outHigh>127 || z.outLow>z.outHigh || z.loopFade<0 || z.loopFade>10 ||
+           z.hold<0 || z.hold>17 || z.decay<0 || z.decay>17 || z.sustain<0 || z.sustain>100)
+            throw String("Invalid SFZ sequence, switch, crossfade or envelope");
         z.tune+=region.transpose*100;
         z.path=prefix+z.path;
         if(!region.loop) z.loopStart=z.loopEnd=0;

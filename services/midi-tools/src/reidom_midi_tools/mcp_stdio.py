@@ -15,6 +15,8 @@ from corework_agent_tool import ToolErrorCode, _load_proto_modules
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 MAX_LINE = 2_000_000
 TOOL_NAME = "project_edit"
+REVIEW = "project_review"
+AUDIO_REVIEW = "audio_review"
 CREATE = "project_create"
 STATUS = "reidom_status"
 IMPORT_SOURCE = "import_sound_source"
@@ -48,6 +50,8 @@ def host_context(tool: str, token: str) -> dict:
     return {"reidom": {
         "connection_token": token,
         "import_source_only": tool == IMPORT_SOURCE,
+        "review_only": tool == REVIEW,
+        "audio_review_only": tool == AUDIO_REVIEW,
         "status_only": tool == STATUS, "create_only": tool == CREATE,
     }}
 
@@ -80,7 +84,7 @@ class ReidomMcp:
             ),
         )
         with grpc.insecure_channel(connection["endpoint"], options=(("grpc.enable_retries", 0),)) as channel:
-            timeout = 300 if tool == SEPARATE else 90 if tool == IMPORT_SOURCE else 15
+            timeout = {SEPARATE:300, IMPORT_SOURCE:315, AUDIO_REVIEW:315, TOOL_NAME:75, REVIEW:75}.get(tool,15)
             replies = self.grpc_api.AgentToolServiceStub(channel).Execute(iter([message]), timeout=timeout)
             try:
                 for reply in replies:
@@ -130,6 +134,22 @@ class ReidomMcp:
                 "description": "Validate or commit an atomic edit to a project in the local Reidom library. Read the target's live or saved JSON and the editing guide using native file tools first.",
                 "annotations": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False},
             }, {
+                "name": REVIEW,
+                "description": "Read-only score review: cross-clip voices, sample coverage, playability and harmony. Up to three examples per issue per track. Playback conflicts differ from listen suggestions: audition before edits. No pedal, effects or audio analysis.",
+                "inputSchema": {"type":"object","additionalProperties":False,"required":["project_id","expected_revision"],
+                                "properties":{"project_id":{"type":"string","minLength":1,"maxLength":128},
+                                              "expected_revision":{"type":"integer","minimum":0},
+                                              "profiles":{"type":"object","description":"Optional read-only track ID to playing family overrides, e.g. for SFZ instruments.",
+                                                  "additionalProperties":{"type":"string","enum":["drums","wind","solo_string","strings","bass","pitched"]}}}},
+                "annotations":{"readOnlyHint":True,"openWorldHint":False},
+            }, {
+                "name": AUDIO_REVIEW,
+                "description": "Read-only local audio analysis. Supply path alone for mix meters, or compare an isolated rendered melody to its aligned original solo reference, or a lead to aligned backing at actual mix levels. Heuristics only; no upload or edits. WAV/FLAC/AIFF/MP3, mono/stereo, up to ten minutes per file.",
+                "inputSchema": {"type":"object","required":["path"],"additionalProperties":False,
+                                "maxProperties":2,"properties":{k:{"type":"string","minLength":1,"maxLength":4096}
+                                for k in ("path","reference","backing")}},
+                "annotations":{"readOnlyHint":True,"openWorldHint":False},
+            }, {
                 "name": CREATE,
                 "inputSchema": {
                     "type":"object", "additionalProperties":False, "required":["name", "request_id"],
@@ -173,7 +193,7 @@ class ReidomMcp:
             name, arguments = params.get("name"), params.get("arguments", {})
             if name == STATUS and arguments == {}:
                 result = self.call({}, tool=name)
-            elif isinstance(arguments, dict) and (name in (TOOL_NAME, CREATE, IMPORT_SOURCE, SEPARATE, LOCAL_MODELS)
+            elif isinstance(arguments, dict) and (name in (TOOL_NAME, REVIEW, AUDIO_REVIEW, CREATE, IMPORT_SOURCE, SEPARATE, LOCAL_MODELS)
                                                   or any(t["name"] == name for t in self.additional_tools)):
                 result = self.call(arguments, tool=name)
             else:

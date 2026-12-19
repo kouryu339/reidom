@@ -286,6 +286,27 @@ juce::var ReidomEngine::createLibraryProject(const juce::var& request) {
         {"edit_epoch", kArchiveEpoch}, {"index_updated", boolProperty(property(saved, "result"), "index_updated")}}));
 }
 
+juce::var ReidomEngine::reviewLibraryProject(const juce::var& request) {
+    if (!authorizedAgent(request)) return error("connection_inactive", "Unauthorized review request");
+    const auto id = stringProperty(request, "project_id");
+    const auto expected = property(request, "expected_revision");
+    if (libraryKey(id).isEmpty() || !(expected.isInt() || expected.isInt64()))
+        return error("invalid_request","Provide project_id and expected_revision");
+    auto review = [&](const ProjectState& state) {
+        if (state.id != id || state.revision != static_cast<juce::int64>(expected))
+            return error("revision_conflict","Read the latest project before reviewing");
+        return reviewArrangement(state,request);
+    };
+    if (project_.id == id) return review(project_);
+    const auto directory = juce::SystemStats::getEnvironmentVariable("REIDOM_LIBRARY_DIR", "");
+    if (directory.isEmpty()) return error("library_unavailable","No project library");
+    const auto archive = readArchive(juce::File(directory).getChildFile(libraryKey(id) + ".json"));
+    if (!archive.entry.isObject()) return error("project_not_found","Cannot read project or backup");
+    ProjectState saved;
+    const auto decoded = decodeProject(projectOf(archive.entry),saved);
+    return boolProperty(decoded,"ok") ? review(saved) : decoded;
+}
+
 juce::var ReidomEngine::editLibraryProject(const juce::var& request) {
     const auto directory = juce::SystemStats::getEnvironmentVariable("REIDOM_LIBRARY_DIR", "");
     const auto key = libraryKey(stringProperty(request, "project_id"));

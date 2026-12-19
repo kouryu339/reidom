@@ -5,6 +5,7 @@ mod catalog;
 mod drums;
 mod game;
 mod output;
+mod voices;
 #[cfg(test)]
 mod tests;
 use anyhow::{ensure, Result};

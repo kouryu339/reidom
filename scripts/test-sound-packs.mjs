@@ -116,6 +116,12 @@ try {
   await apply("tracks.add",{name:"Pack Piano",instrument:"soundfont",soundfont,create_clip:true,start_beats:0,duration_beats:4});
   await apply("tracks.add",{name:"Second Piano",instrument:"soundfont",soundfont:second || soundfont});
   const live = await read();
+  const usage=await rpc({method:"audio.telemetry"});
+  for(const key of ["budget_ms","deadline_misses","load_percent","recent_peak_percent"])
+    assert(Number.isFinite(usage.callback[key]) && usage.callback[key]>=0,key);
+  const sizes=usage.tracks.map(row=>row.bank_bytes);
+  assert(usage.unique_bank_bytes>0 && usage.unique_bank_bytes<=sizes.reduce((a,b)=>a+b,0));
+  console.log("Audio callback and resident bank bytes",usage.callback,usage.unique_bank_bytes,sizes);
   const track = live.tracks.find(item=>item.name==="Pack Piano");
   if (local) assert.equal(live.tracks.find(item=>item.name==="Second Piano").soundfont.preset, second.preset);
   assert.equal(track.soundfont.pack_missing,false);

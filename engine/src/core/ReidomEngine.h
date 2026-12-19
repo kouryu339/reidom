@@ -17,6 +17,8 @@
 namespace reidom::audio { struct RenderJob; }
 
 #include "EngineTypes.h"
+#include "../audio/Loudness.h"
+#include "../audio/CallbackLoad.h"
 
 namespace reidom::engine {
 
@@ -43,13 +45,15 @@ private:
         int channel = 1;
         bool legato=false;
         double release=0;
+        audio::LayerState layer;
     };
     struct PracticeMix {
         reidom::audio::SoundFont font;
         BuiltinVoice voice=BuiltinVoice::piano;
         std::shared_ptr<reidom::audio::Vst3Live> plugin;
         std::vector<PracticeVoice> notes;
-        double end=0, bpm=120;
+        std::array<std::array<unsigned,128>,16> sequence{};
+        double end=0, bpm=120, transition=.085;
         uint64_t reset=0;
     };
     juce::String practiceSession_;
@@ -196,6 +200,8 @@ private:
     std::array<juce::int64,kMaxRealtimeTracks> insertDelayOwner_{};
     reidom::audio::vst3::Delay clickDelay_;
     juce::var document() const;
+    static juce::var reviewArrangement(const ProjectState&,const juce::var& request);
+    juce::var reviewLibraryProject(const juce::var&);
     static juce::var document(const ProjectState&, int64_t epoch, bool manual);
     static juce::var applyDocumentChanges(const ProjectState&, const juce::var&, int64_t epoch, ProjectState& next);
     juce::var editDocument(const juce::var& request);
@@ -237,9 +243,11 @@ private:
         uint64_t id;
         bool legato=false;
         double released=0, silentAt=0;
+        audio::LayerState layer;
     };
     std::vector<PracticeKey> practiceEvents_; // guarded by midiMutex_
     uint64_t practiceKeyId_=0;
+    std::array<std::array<unsigned,128>,16> liveSequence_{}, practiceSequence_{};
     bool practiceOverflow_=false;
     std::atomic<double> practiceLease_{0}, practiceRelease_{0};
     std::atomic<std::shared_ptr<const std::vector<PracticeKey>>> practiceHeld_;
@@ -250,6 +258,11 @@ private:
     std::atomic<std::shared_ptr<const std::vector<LiveMidiNote>>> liveMidiNotes_{
         std::make_shared<const std::vector<LiveMidiNote>>()};
     std::atomic<std::shared_ptr<const AudioSnapshot>> audioSnapshot_;
+    std::vector<std::shared_ptr<const AudioSnapshot>> retiredSnapshots_;
+    void runReadAhead(std::stop_token);
+    juce::WaitableEvent readAheadWake_;
+    std::atomic<uint64_t> prefetchTouches_{0},prefetchLimits_{0};
+    bool realtimeEnabled_=false;
     std::optional<ProjectState> recordingStartState_;
     std::array<reidom::audio::TrackEffectProcessor, kMaxRealtimeTracks> trackEffectProcessors_;
     bool recordedInTake_ = false;
@@ -274,12 +287,19 @@ private:
     };
     std::atomic<std::shared_ptr<const PreviewNote>> previewNote_;
     std::array<std::atomic<float>, kMaxRealtimeTracks> trackPeaks_{};
+    reidom::audio::MixBus mixBus_;
+    bool limiterActive_=false;
+    reidom::audio::CallbackLoad callbackLoad_;
+    reidom::audio::TruePeak outputDetector_;
+    reidom::audio::Loudness loudness_{44100};
+    std::atomic<float> momentary_{-160}, truePeak_{0};
     std::atomic<float> masterPeak_{0.0f};
     uint64_t snapshotGeneration_ = 0;
     std::atomic<uint64_t> meterGeneration_{0};
     double tailRemainingSamples_ = 0.0; // Audio callback only.
     std::shared_ptr<reidom::audio::RenderJob> renderJob_;
     std::jthread renderWorker_;
+    std::jthread readAheadWorker_;
 };
 
 }  // namespace reidom::engine

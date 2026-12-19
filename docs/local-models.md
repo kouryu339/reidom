@@ -1,5 +1,7 @@
 # Local audio transcription
 
+Pitched transcriptions include optional per-note `voice_hint` in notes.json. A bounded (64-line) pitch/time heuristic suggests file-local voice IDs, phrase indices and possible joins. Review against audio before assigning tracks and `performance.voice_id`. These are not instrument labels. Drum output and raw MIDI are unchanged.
+
 For isolated kits or drum stems use [OaF Drums](https://huggingface.co/thebluescreen/oaf-drums-onnx/tree/771fd5529062b9f6f0b58f01cc4b9819db046f4a) (~6 MB; Magenta E-GMD checkpoint 569400, ONNX conversion by thebluescreen, Apache-2.0). Download on demand, not bundled. Use `{"action":"transcribe","model":"oaf-drums","path":"E:/audio/drums.flac","bpm":120}` after installation. The result is a draft on MIDI channel 10 (GM 36, 38, 48, 42, 51, 53, 49, 75). Velocities are estimates; note lengths are playback gates. Open hats and individual tom pitches are not separate outputs. Review the performance against the original or drum stem in an editable project.
 
 For polyphonic instrument stems choose [Basic Pitch v0.4.0](https://github.com/spotify/basic-pitch/tree/v0.4.0).
